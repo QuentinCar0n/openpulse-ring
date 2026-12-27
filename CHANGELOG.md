@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0, not published yet
+## 0.1.0, 27 December 2026
 
-First version. Tested on simulated chips only.
+First public version. Tested on simulated chips only.
 
 - Drivers for the LIS2DUX12 motion sensor and the TMP119 temperature sensor
 - Driver for the MAX86141, clock fit, recording format and simple heart rate from OpenPulse Band

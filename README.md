@@ -1,5 +1,8 @@
 # OpenPulse Ring
 
+[![CI](https://github.com/QuentinCar0n/openpulse-ring/actions/workflows/ci.yml/badge.svg)](https://github.com/QuentinCar0n/openpulse-ring/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 An open ring for heart-rate research: raw data for everyone, and one hard goal. **The size of an Oura Ring 5 (6.09 x 2.28 mm) with 12 to 15 days of battery.**
 
 > **Early stage.** The specification, sensor firmware, battery calculation and reading tools exist. **There is no board and no ring yet**, and the code has only run on simulated chips. Nothing here is a medical device.
@@ -18,9 +21,11 @@ US size 10, calculated, not measured. Finished products of this size are closer 
 
 ## Try it without hardware
 
-You need a C compiler, `make` and Python 3.9 or newer. Nothing else to install. In the folder of this repository:
+You need a C compiler, `make` and Python 3.9 or newer. Nothing else to install.
 
 ```sh
+git clone https://github.com/QuentinCar0n/openpulse-ring
+cd openpulse-ring
 make -C firmware demo                                   # eight minutes of a simulated ring
 cd tools
 python3 -m openpulse_ring info ../firmware/build/demo.opb    # what is in the recording
