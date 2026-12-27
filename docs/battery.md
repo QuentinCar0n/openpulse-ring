@@ -10,6 +10,11 @@
 4. The normal plan reaches 13 days, or 7 in the high case. The saving plan reaches 23, or 13.
 5. A band that is 1.5 mm wider holds almost twice the energy.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/power-dark.svg">
+  <img alt="Average power by use: always on 54, night infrared 53, sport 21, day green 9, night red and infrared 7 microwatts" src="pictures/power-light.svg">
+</picture>
+
 ## Three plans
 
 | Plan | Night | Day | Sport | Red and infrared |
@@ -17,6 +22,11 @@
 | All sensors | infrared at 50 Hz, all night | green, 30 s every 5 min | 30 min | 10 % of the night |
 | Normal | infrared at 25 Hz, all night | green, 30 s every 5 min | 30 min | 5 % of the night |
 | Saver | infrared at 25 Hz, half of the night | green, 30 s every 15 min | none | none |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/plan-dark.svg">
+  <img alt="Timeline of one day: infrared and red at night, short green windows by day, movement and temperature all the time" src="pictures/plan-light.svg">
+</picture>
 
 The firmware uses the same windows, in [`duty.c`](../firmware/src/duty.c). The sampling rate is chosen by the application.
 

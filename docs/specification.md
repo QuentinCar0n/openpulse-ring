@@ -3,7 +3,7 @@
 Draft, 27 December 2026. **Nothing has been built.** Every value says where it comes from:
 
 - **official**: page of the manufacturer, or datasheet
-- **calculated**: our own model, in [`tools/ringcalc`](../tools/ringcalc)
+- **calculated**: our own model, in [`tools/ringcalc`](../tools/ringcalc), or the [CAD model](../hardware/README.md)
 - **simulated**: our code on artificial sensors
 - **assumption**: a guess that a bench test has to replace
 
@@ -15,6 +15,13 @@ An open ring that records heart rate, heart rate variability, raw red and infrar
 - **Performance:** 12 to 15 days and 250 days of memory, what Ultrahuman publishes for its Ring PRO
 
 This takes two rings:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/pair-dark.webp">
+  <img alt="The thin titanium ring next to the thicker dark measuring ring" src="pictures/pair-light.webp">
+</picture>
+
+*Left: ring B. Right: ring A. Computer picture, not built.*
 
 | | Ring A, measuring ring | Ring B, thin ring |
 |---|---|---|
@@ -60,6 +67,11 @@ R3 to R5 are targets of this project, not results.
 
 ## 3. Parts
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/blocks-dark.svg">
+  <img alt="Block diagram: sensors, processor, memory, phone, charger, cell and two supplies" src="pictures/blocks-light.svg">
+</picture>
+
 Stock and price are snapshots from 27 December 2026, for one piece. LCSC values come from [jlcsearch](https://jlcsearch.tscircuit.com). They change every day.
 
 | Job | Part | Body, mm | Current that matters (official) | Stock and price |
@@ -85,6 +97,11 @@ Why these and not others:
 
 ## 4. The stack, in millimetres
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/stack-dark.svg">
+  <img alt="Layers of both rings to scale, from the finger to the outer wall" src="pictures/stack-light.svg">
+</picture>
+
 All shell values are assumptions. Cell sizes are official.
 
 | Layer, from outside to finger | Ring A, battery side | Ring B, battery side | Ring B, sensor side |
@@ -102,6 +119,13 @@ All shell values are assumptions. Cell sizes are official.
 
 The thin ring has **0.03 to 0.07 mm** left. A sheet of paper is thicker than that. This is a calculation that closes, not a design that is safe.
 
+**The table is too kind to the sensor side.** The [CAD model](../hardware/README.md) shows why: chips are flat and the ring is round, so the ends of a wide chip stand closer to the outer wall. The TPS63900 (2.5 x 2.5 x 0.8 mm) and the tallest coil hit the titanium. The model now has a pocket there: the wall is 0.20 mm instead of 0.30 mm over 17 degrees. With it, no part touches another one. If a wall of 0.20 mm is too weak, a flatter supply chip has to be found.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/layout-dark.svg">
+  <img alt="The thin ring seen along the finger: battery on top, sensors and board below" src="pictures/layout-light.svg">
+</picture>
+
 ### By ring size, ring B
 
 Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of arc: 27.4 mm calculated from the part list at 45 % filling, which is dense for a flexible board.
@@ -116,6 +140,11 @@ Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of 
 | 11 | 20.6 | 41.2 | GRP140432 | 11.5 |
 | 12 | 21.4 | 43.8 | GRP140432 | 11.5 |
 | 13 | 22.2 | 46.3 | GRP140432 | 11.5 |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/sizes-dark.svg">
+  <img alt="Calculated days of the thin ring: size 6 4 to 8, size 7 5 to 9, sizes 8 to 13 5 to 10" src="pictures/sizes-light.svg">
+</picture>
 
 A cell made for size 10 could hold about 15 mAh. That is a straight line through four listed cells. Nobody sells it.
 
@@ -173,6 +202,11 @@ The open project [Onion-Ring](https://github.com/oniondas/Onion-Ring) simulated 
 ## 9. Charging
 
 - Two gold contact pads on the finger side, and a cradle with spring pins. No coil: at 6 mm width it would take thickness and bring heat.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/cradle-dark.webp">
+  <img alt="The ring on its cradle. A post fills the bore" src="pictures/cradle-light.webp">
+</picture>
+
 - The cradle holds the ring with a **mechanical clip, no magnet**. See [patents](patents.md).
 - The BQ25180 has a safety timer, a temperature input and a lower limit for the cell voltage. Its defaults are not right for a cell of 11.5 mAh: the firmware must set the charge current (5 mA is the smallest) and the voltage of the chosen cell before charging starts.
 - Contact pads must carry no voltage while worn. This is a bench test, because sweat and gold corrode when current flows.
@@ -192,7 +226,7 @@ Ring B is filled with clear resin under vacuum. A filled ring cannot be opened, 
 
 In September 2025 a ring from a large maker swelled on a finger and had to be removed in a hospital, according to press reports. A ring cannot be dropped like a phone, so this comes before every other goal.
 
-1. **Room to swell outwards.** The cell sits against the outer wall with 8 % of free thickness. The inner wall must be the stiffer one, so that the bore never shrinks.
+1. **Room to swell outwards.** Between the cell and the outer wall, 8 % of the cell thickness stays free. The inner wall must be the stiffer one, so that the bore never shrinks.
 2. **Protection in hardware:** over-current, over-charge, deep discharge, next to the cell. Software is never the only barrier.
 3. **Temperature sensor at the cell.** No charging below 0 or above 45 °C, or outside the narrower limits of the cell.
 4. **Never charge on the finger.** The cradle makes it impossible by its shape.

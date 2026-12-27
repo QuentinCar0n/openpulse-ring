@@ -3,9 +3,44 @@
 [![CI](https://github.com/QuentinCar0n/openpulse-ring/actions/workflows/ci.yml/badge.svg)](https://github.com/QuentinCar0n/openpulse-ring/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp">
+  <img alt="A plain titanium ring that stands on its edge. A green light shows through the clear resin inside" src="docs/pictures/hero-light.webp">
+</picture>
+
+*Computer picture of the concept. No ring has been built.*
+
 An open ring for heart-rate research: raw data for everyone, and one hard goal. **The size of an Oura Ring 5 (6.09 x 2.28 mm) with 12 to 15 days of battery.**
 
 > **Early stage.** The specification, sensor firmware, battery calculation and reading tools exist. **There is no board and no ring yet**, and the code has only run on simulated chips. Nothing here is a medical device.
+
+## Look inside
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/opening-dark.webp">
+  <img alt="The ring opens into its parts: clear resin with two gold pads, flexible board, curved battery, titanium" src="docs/pictures/opening-light.webp">
+</picture>
+
+Clear resin with two gold contacts, a flexible board, a curved battery, titanium. The chips have the sizes of their datasheets, the smallest parts are assumed.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cutaway-dark.webp">
+  <img alt="The ring cut in half: the curved battery at the back, the board with its chips at the front" src="docs/pictures/cutaway-light.webp" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/sensors-dark.webp">
+  <img alt="View into the ring: a green lamp between two photodiodes and two gold contacts" src="docs/pictures/sensors-light.webp" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/electronics-dark.webp">
+  <img alt="The flexible board with its chips, bent as in the ring" src="docs/pictures/electronics-light.webp" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cradle-dark.webp">
+  <img alt="The ring on its round cradle, held by a clip" src="docs/pictures/cradle-light.webp" width="49%">
+</picture>
+
+More pictures, and the model to open in your own CAD program: [hardware](hardware/README.md).
 
 ## Is the goal possible?
 
@@ -16,6 +51,11 @@ Not with everything switched on, says our calculation. We publish the sum instea
 | **6.09 x 2.28 mm** | 11.5 mAh | 10 days, 5 in the high case | 13 days, 7 in the high case |
 | 7.6 x 2.35 mm | 21 mAh | 20 days, 10 in the high case | 25 days, 13 in the high case |
 | 8.5 x 3.0 mm, first ring | 27 mAh | 25 days, 13 in the high case | 32 days, 17 in the high case |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/days-dark.svg">
+  <img alt="Calculated days on one charge. 6.09 mm: 5 to 10. 7.1 mm: 7 to 13. 7.6 mm: 10 to 20. 8.5 mm: 13 to 25. Goal: 12 to 15" src="docs/pictures/days-light.svg">
+</picture>
 
 US size 10, calculated, not measured. Finished products of this size are closer to our high case. So there are two steps: a thicker **measuring ring** that shows the real currents, then the **thin ring**. Every input is in [battery](docs/battery.md), and you can change it.
 
@@ -35,6 +75,11 @@ python3 -m ringcalc                                          # size and battery
 
 The simulated person moves, then rests. The light chip loses power once. The ring has to find 48 beats a minute, the change from beat to beat, and the one gap.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/signals-dark.svg">
+  <img alt="Eight seconds of simulated green, infrared and red light, with a dip at every beat" src="docs/pictures/signals-light.svg">
+</picture>
+
 ## What is here
 
 | Part | What it does |
@@ -47,6 +92,7 @@ The simulated person moves, then rests. The light chip loses power once. The rin
 | [`oxygen`](firmware/include/oxygen.h) | Raw ratio of red and infrared. **No percentage**, on purpose |
 | [`record`](firmware/include/record.h) | Recording that survives power cuts. 250 days of minutes in 64 Mbit |
 | [`clockfit`](firmware/include/clockfit.h), [`pulse`](firmware/include/pulse.h) | One clock for all sensors. Simple heart rate with confidence |
+| [`hardware/ring`](hardware/README.md) | Model of both rings and the cradle, with a check that every part fits. STEP files |
 | [`ringcalc`](tools/ringcalc) | Which cell fits into which ring, and how long it lasts |
 | [`openpulse_ring`](tools/openpulse_ring) | Python reader and CSV export, standard library only |
 
@@ -67,6 +113,7 @@ No result below comes from a real sensor.
 ## Documentation
 
 - [Specification](docs/specification.md): two rings, parts, stack in millimetres, antenna, charging, sealing, cost, gates
+- [Hardware](hardware/README.md): pictures and model
 - [Battery](docs/battery.md): does it fit, and does it last?
 - [Safety](docs/safety.md): read it before a battery comes near a finger
 - [Patents](docs/patents.md): read it before you build or sell

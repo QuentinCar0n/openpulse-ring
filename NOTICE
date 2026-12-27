@@ -20,4 +20,6 @@ Taken over and changed for the ring:
 firmware/src/lis2dux12.c, its header, its test and its simulator follow the structure of the LSM6DSV16X driver of OpenPulse Band.
 firmware/examples/sim_ring.c follows the structure of its example sim_band.c.
 
+hardware/ring/render.py shares its studio set-up with the render script of OpenPulse Band.
+
 No other project's code, schematics, drawings or text is included.

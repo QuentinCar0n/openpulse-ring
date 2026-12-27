@@ -9,6 +9,8 @@ make arm      # cross-compile, needs arm-none-eabi-gcc
 cd ../tools && python3 -m unittest discover -s tests
 ```
 
+`python3 tools/figures.py` draws the diagrams again. A test fails if they no longer match the calculation.
+
 ## What the tests prove, and what they do not
 
 The simulators in `firmware/tests/*_sim.h` copy the chips at register level, from the datasheets. They prove the logic of the drivers. **They do not prove that the datasheet was read correctly**: a mistake made in both driver and simulator stays hidden. Only a bench test can show it.

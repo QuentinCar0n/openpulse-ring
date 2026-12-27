@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Model of both rings and the cradle in CadQuery, with a check that every part fits. STEP files
+- The model found a mistake: two parts hit the titanium of the thin ring. It now has a pocket, see the specification
+- Computer pictures, two animations and eight diagrams, for light and dark pages
+
 ## 0.1.0, 27 December 2026
 
 First public version. Tested on simulated chips only.
