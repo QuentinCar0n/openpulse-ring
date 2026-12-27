@@ -1,0 +1,23 @@
+OpenPulse Ring
+Copyright 2026 the OpenPulse Ring contributors
+
+This product includes software from OpenPulse Band
+(https://github.com/QuentinCar0n/openpulse-band, commit c1747da), licensed under Apache 2.0.
+
+Taken over without changes:
+  firmware/include/spi_bus.h, max86141.h, clockfit.h, pulse.h
+  firmware/src/max86141.c, clockfit.c, pulse.c
+  firmware/tests/test_max86141.c, test_clockfit.c, test_pulse.c
+
+Taken over and changed for the ring:
+  firmware/include/record.h, firmware/src/record.c (motion chip, minute summaries)
+  firmware/tests/check.h (split into check.h and rnd.h), max86141_sim.h, test_record.c, mutate.py
+  firmware/Makefile
+  tools/openpulse_ring, tools/tests/test_recording.py, tools/pyproject.toml
+  docs/record-format.md, safety.md, porting.md, architecture.md, testing.md
+  repository files such as SECURITY.md, CONTRIBUTING.md and .github
+
+firmware/src/lis2dux12.c, its header, its test and its simulator follow the structure of the LSM6DSV16X driver of OpenPulse Band.
+firmware/examples/sim_ring.c follows the structure of its example sim_band.c.
+
+No other project's code, schematics, drawings or text is included.
