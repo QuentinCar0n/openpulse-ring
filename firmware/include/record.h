@@ -12,7 +12,8 @@
 #define RECORD_MAX_PAYLOAD 2048
 #define RECORD_MAX (RECORD_OVERHEAD + RECORD_MAX_PAYLOAD)
 
-typedef enum { RECORD_INFO = 1, RECORD_PLAN, RECORD_LIGHT, RECORD_MOTION, RECORD_TEMPERATURE, RECORD_EVENT, RECORD_GAP, RECORD_MINUTES } record_type_t;
+typedef enum { RECORD_INFO = 1, RECORD_PLAN, RECORD_LIGHT, RECORD_MOTION, RECORD_TEMPERATURE, RECORD_EVENT, RECORD_GAP, RECORD_MINUTES,
+               RECORD_LIGHT_PACKED, RECORD_MOTION_PACKED } record_type_t;
 typedef enum { RECORD_GAP_LIGHT = 1, RECORD_GAP_MOTION = 2, RECORD_GAP_STORAGE = 3 } record_gap_t;
 
 /* One minute in 16 bytes, for the long memory of the ring: 250 days take 6 MB. A field without a value holds RECORD_NOTHING */
@@ -46,6 +47,27 @@ size_t record_plan(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, cons
 size_t record_light(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const max86141_round_t *r, int count, int slots, int chips);
 size_t record_motion(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const lis2dux12_sample_t *s, int count,
                      lis2dux12_rate_t rate, lis2dux12_range_t range);
+
+/* Packed: every value comes back exactly, in far fewer bytes. Collect rounds, then write them as one frame:
+ *   if (!record_light_add(&p, &round)) { save(record_light_packed(...)); record_light_begin(...); record_light_add(&p, &round); }
+ * A frame is lost as a whole when it is damaged or when the power goes before it is written, so do not wait too long */
+#define RECORD_PACK_ROUNDS 250
+#define RECORD_PACK_VALUES 800
+typedef struct {
+    uint32_t first;
+    uint8_t pa[2][3], slots, chips;
+    int count;
+    uint8_t marks[RECORD_PACK_ROUNDS];
+    uint32_t v[RECORD_PACK_VALUES];
+} record_light_pack_t;
+bool record_light_begin(record_light_pack_t *p, int slots, int chips);
+/* False when the round does not belong into this frame: it is full, a round is missing before this one, or a current changed */
+bool record_light_add(record_light_pack_t *p, const max86141_round_t *r);
+/* time_us is the time of the first round. Always fits into RECORD_MAX. 0 when it is empty or a value has more than 19 bits */
+size_t record_light_packed(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const record_light_pack_t *p);
+/* At most 255 samples that follow each other. Leave out blocks in which nothing moved: the sample numbers show it */
+size_t record_motion_packed(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const lis2dux12_sample_t *s, int count,
+                            lis2dux12_rate_t rate, lis2dux12_range_t range);
 /* Minutes that follow each other without a hole. time_us is the start of the first. False values are refused, not cut */
 size_t record_minutes(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const record_minute_t *m, int count);
 size_t record_temperature(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, int16_t centi_celsius);

@@ -53,7 +53,7 @@ Not yet, says our calculation. We publish the sum instead of a promise.
 | 7.6 x 2.35 mm | 21 mAh | 20 days, 11 in the high case | 23 days, 13 in the high case |
 | 8.5 x 3.0 mm, first ring | 27 mAh | 26 days, 14 in the high case | 29 days, 17 in the high case |
 
-The rich plan keeps the raw data: about 15 hours of pulse light and 2 hours of red with infrared a day, on two photodiodes. The packing that this needs is not written yet.
+The rich plan keeps the raw data: about 15 hours of pulse light and 2 hours of red with infrared a day, on two photodiodes. Packed without loss, that is about 6 MB a day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/days-dark.svg">
@@ -93,7 +93,7 @@ The simulated person moves, then rests. The light chip loses power once. The rin
 | [`duty`](firmware/include/duty.h) | Decides each second which light is on. This is the battery life |
 | [`beats`](firmware/include/beats.h) | Time between beats and its variation (RMSSD) |
 | [`oxygen`](firmware/include/oxygen.h) | Raw ratio of red and infrared. **No percentage**, on purpose |
-| [`record`](firmware/include/record.h) | Recording that survives power cuts. 250 days of minutes in 6 MB |
+| [`record`](firmware/include/record.h) | Recording that survives power cuts. Packs raw light and motion without loss. 250 days of minutes in 6 MB |
 | [`clockfit`](firmware/include/clockfit.h), [`pulse`](firmware/include/pulse.h) | One clock for all sensors. Simple heart rate with confidence |
 | [`hardware/ring`](hardware/README.md) | Model of both rings and the cradle, with a check that every part fits. STEP files |
 | [`ringcalc`](tools/ringcalc) | Which cell fits into which ring, and how long it lasts |
@@ -109,7 +109,7 @@ No result below comes from a real sensor.
 |---|---|
 | Unit tests, with address and undefined-behaviour checkers | about 5 million checks |
 | Every single bus transfer of a driver fails once | Always reported |
-| Planted faults: the code is broken on purpose in 121 places | All noticed |
+| Planted faults: the code is broken on purpose in 147 places | All noticed |
 | RMSSD of an artificial heart at 50 Hz, 3 % noise | 0.5 ms off (root mean square), 1.1 ms at most |
 | Recording: every bit flipped, cut at every byte | Only the damaged frame is lost |
 

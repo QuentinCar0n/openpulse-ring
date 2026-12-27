@@ -40,7 +40,8 @@ class Recording(unittest.TestCase):
         self.assertEqual(s.unknown, 0)
         self.assertEqual(dict(s.gaps), {"light": 1})
         self.assertAlmostEqual(s.seconds, 480, delta=1)
-        self.assertGreater(s.rounds, 14500)  # 209 s at 25 Hz and 201 s at 50 Hz
+        self.assertGreater(s.rounds, 9500)  # 410 s at 25 Hz
+        self.assertTrue(s.frames["light packed"] and s.frames["motion packed"])
         self.assertEqual(s.clipped, 0)
 
     def test_minutes(self):
@@ -74,7 +75,7 @@ class Recording(unittest.TestCase):
         self.assertIn(max(power, key=power.get), (47, 48, 49))
 
     def test_csv_without_a_plan(self):
-        light = next(f for f in record.frames(self.data) if f.type == record.LIGHT)
+        light = next(f for f in record.frames(self.data) if f.type == record.LIGHT_PACKED)
         with tempfile.TemporaryDirectory() as t:
             p = pathlib.Path(t) / "x.opb"
             p.write_bytes(self.data[light.offset:light.offset + record.OVERHEAD + len(light.payload)])
@@ -90,7 +91,7 @@ class Recording(unittest.TestCase):
             left = sum(1 for _ in record.frames(bytes(broken)))
             self.assertTrue(total - 5 <= left < total)
         cut = self.data[:len(self.data) // 2]
-        self.assertGreater(openpulse.summarize(cut).rounds, 6000)
+        self.assertGreater(openpulse.summarize(cut).rounds, 4000)
 
     def test_info_reports_damage(self):
         with tempfile.TemporaryDirectory() as t:
@@ -118,13 +119,40 @@ class Format(unittest.TestCase):
     def test_good_checksum_with_senseless_content(self):
         random.seed(3)
         for _ in range(3000):
-            data = self.frame(random.randrange(1, 9), bytes(random.randrange(256) for _ in range(random.randrange(40))))
+            data = self.frame(random.randrange(1, 11), bytes(random.randrange(256) for _ in range(random.randrange(40))))
             f = next(record.frames(data))
             try:
                 record.decode(f)
             except ValueError:
                 pass
         self.assertIsNone(record.decode(next(record.frames(self.frame(99, b"later")))))
+
+    def test_packed_values_by_hand(self):
+        """Bits written by hand from docs/record-format.md, not by our code"""
+        head = (5).to_bytes(4, "little") + bytes([3, 25, 8])
+        # x: 32768, +1, -1 against the value before, k = 0. y: mean 32768, errors 0, 0, 0. z: plain values
+        x = "01" + f"{32768:016b}" + "00000" + "110" + "10"
+        y = "00" + f"{32768:016b}" + "00000" + "0" * 3
+        z = "00" + f"{0:016b}" + "11111" + f"{0:016b}{65535:016b}{32769:016b}"
+        bits = x + y + z
+        bits += "0" * (-len(bits) % 8)
+        body = int(bits, 2).to_bytes(len(bits) // 8, "big")
+        m = record.decode(next(record.frames(self.frame(10, head + body))))
+        step = 0.0305e-3 * 8
+        self.assertEqual([[round(v / step) for v in row] for row in m.g], [[0, 0, -32768], [1, 0, 32767], [0, 0, 1]])
+        self.assertEqual((m.first, m.hz, m.range_g), (5, 25, 8))
+        for wrong in (body[:-1], body + b"\0", body[:-1] + bytes([body[-1] | 1])):
+            with self.assertRaises(ValueError):
+                record.decode(next(record.frames(self.frame(10, head + wrong))))
+
+    def test_every_way_to_guess(self):
+        """1, 4, 9, 16, 25 with each order, errors worked out by hand, k = 2"""
+        zigzag = lambda e: 2 * e if e >= 0 else -2 * e - 1
+        for order, base, errors in ((0, 11, (-10, -7, -2, 5, 14)), (1, 1, (3, 5, 7, 9)), (2, 1, (3, 2, 2, 2)), (3, 1, (3, 2, 0, 0))):
+            bits = f"{order:02b}{base:016b}{2:05b}" + "".join("1" * (zigzag(e) >> 2) + "0" + f"{zigzag(e) & 3:02b}" for e in errors)
+            bits += "0" * (-len(bits) % 8)
+            b = record.Bits(int(bits, 2).to_bytes(len(bits) // 8, "big"))
+            self.assertEqual(b.column(5, 16), [1, 4, 9, 16, 25], order)
 
     def test_empty(self):
         s = openpulse.summarize(b"")

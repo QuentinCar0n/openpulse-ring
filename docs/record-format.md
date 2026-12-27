@@ -1,6 +1,6 @@
 # Recording format, version 1
 
-The same format as [OpenPulse Band](https://github.com/QuentinCar0n/openpulse-band), plus type 8. Readers of the band skip it.
+The same format as [OpenPulse Band](https://github.com/QuentinCar0n/openpulse-band), plus types 8 to 10. Readers of the band skip them.
 
 File extension: `.opb`. A recording is a row of frames. All numbers are little-endian.
 
@@ -29,6 +29,8 @@ File extension: `.opb`. A recording is a row of frames. All numbers are little-e
 | 6 | event | u8 code. 1 = button |
 | 7 | gap | u8 source: 1 light, 2 motion, 3 storage |
 | 8 | minutes | u8 count (1 to 120), then 16 bytes per minute. See below |
+| 9 | light, packed | The same content as type 3 in fewer bytes. See below |
+| 10 | motion, packed | The same content as type 4 in fewer bytes. See below |
 
 **Light:** u32 first round, u8 count, u8 slots, u8 chips, then six u8 LED current codes (chip 0 LED 1 to 3, chip 1 LED 1 to 3; one step is 62/255 mA). Then for each round: u8 marks (bit 0 = current was changing, bit 1 = a path was at full scale) and one u24 per path, ordered by slot, chip, input. Ambient light is already removed.
 
@@ -52,18 +54,65 @@ The frame time of light and motion blocks belongs to the first sample.
 
 One frame an hour makes 23.6 KB a day, or 5.9 MB in 250 days.
 
+## Packed light and motion
+
+Nothing is rounded: every value comes back exactly. Each value is guessed from the ones before it, and only the error is stored, with few bits (Rice code). Errors are small because a pulse is smooth.
+
+**Head.** Type 9 starts with the same 13 bytes as type 3. Type 10 starts with the same 7 bytes as type 4. Then come bits, the highest bit of each byte first. The last byte is filled up with zeros.
+
+| Order of the bits | Type 9 | Type 10 |
+|---|---|---|
+| 1 | 1 bit: are there marks? If so, 2 bits per round: full scale, then current was changing | |
+| 2 | One column per path, in the order slot, chip, input | Three columns: x, y, z |
+| Width W of a value | 19 bits | 16 bits, after adding 32768 |
+
+**A column** of `count` values:
+
+| Bits | Content |
+|---|---|
+| 2 | Order G of the guess, 0 to 3 |
+| W | G = 0: the mean of the column. Otherwise: the first value, which is then not stored again |
+| rest | The other values in groups of 32. The last group may be shorter |
+
+**A group** starts with 5 bits, k. If k is 31, each value follows with W bits. Otherwise each value is an error e = value - guess:
+
+1. u = 2e if e is 0 or more, else -2e - 1.
+2. As many ones as u divided by 2^k, rounded down. Then a zero. Then the lowest k bits of u.
+
+| Guess for the next value | From the values a, b, c before it, a is the last |
+|---|---|
+| G = 0 | the mean |
+| G = 1 | a |
+| G = 2 | 2a - b |
+| G = 3 | 3a - 3b + c |
+
+With fewer than G values before it, the guess uses as many as there are.
+
+A writer holds at most 250 rounds and 800 values in one light frame. That always fits into 2048 bytes, even when nothing can be saved.
+
+| Artificial signal at 25 Hz, frame included | Bits per value | Not packed |
+|---|---|---|
+| Light at rest, as bright as the battery plan assumes | 7.4 | 24 |
+| Light at rest, twelve times brighter | 10.6 | 24 |
+| Light while moving | 8.6 | 24 |
+| Motion, still | 5.4 | 16 |
+| Motion, walking | 11.6 | 16 |
+
+Real fingers will need more or fewer. Nobody has measured it.
+
 ## Rules for writers
 
 - Write `info` at the start of every recording, and `plan` whenever the light plan changes. A plan is valid until the next one.
 - Round numbers start at 0 after every `plan`.
 - A light block holds consecutive rounds with the same LED currents. Start a new block when a current changes.
+- Motion blocks in which nothing moved may be left out. The sample numbers go on, so a reader sees how much was left out.
 - After a loss, write a `gap` frame. Sample numbers then start at 0 again.
 
 ## Rules for readers
 
 - Accept a frame only when the checksum is right. Otherwise move on by **one byte** and look again: the length field may be the damaged part.
 - Skip unknown types. A later writer may add some without a new version number.
-- A jump in the sequence number means missing frames.
+- A jump in the sequence number means missing frames. A jump in the sample numbers of motion alone means that nothing moved there.
 - An unfinished frame at the end is normal after a power cut.
 
 Never guess damaged content.

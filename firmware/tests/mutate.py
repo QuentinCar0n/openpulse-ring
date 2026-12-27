@@ -69,6 +69,18 @@ FAULTS = {
         ("return v >= low && v <= high;", "return v >= low;"), ("field(b + 8, m->ratio_thousandths", "field(b + 6, m->ratio_thousandths"),
         ("b[14] = m->flags", "b[14] = 0"), ("1 + 16u * (unsigned)count))\n", "16u * (unsigned)count))\n"),
     ],
+    "record:pack": [
+        ("*at | m : *at & ~m", "*at | m : *at"), ("2 * (uint32_t)-d - 1", "2 * (uint32_t)-d"),
+        ("order < i ? order : i", "order"), ("3 * (a - b)", "2 * (a - b)"), ("k = PLAIN, guess", "k = 0, guess"), ("put(b, 0, 1), put(b, e[i], k)", "put(b, e[i], k), put(b, 0, 1)"),
+        ("c.base = best ? first : mean;", ""), ("ORDERS = 4", "ORDERS = 1"), ("guess > 1 ? guess - 2 : 0", "guess"),
+        ("size < least)\n            least = size, best = order", "0)\n            least = size, best = order"), ("CHUNK = 32", "CHUNK = 16"),
+        ("return b->bit <= b->cap ? b->bit / 8 : 0;", "return b->bit / 8;"), ("8 * (most - head)", "8 * most"), ("p->count == RECORD_PACK_ROUNDS || ", ""),
+        ("(p->count + 1) * paths > RECORD_PACK_VALUES || ", ""), ("r->n != p->first + (uint32_t)p->count ||", ""), (" ||\n        memcmp(p->pa, r->pa, sizeof p->pa)", ""),
+        ("p->v[i] > MAX86141_FULL", "0"), ("marked |= p->marks[i] != 0;", "marked = p->marks[i] != 0;"), ("put(&b, p->marks[i], 2)", "put(&b, p->marks[i] >> 1, 2)"),
+        ("p->first = r->n, ", ""), ("a->axis] + 32768", "a->axis] + 32767"), ("count > 255 || !room(cap, 7)", "count > 256 || !room(cap, 7)"),
+        ("p->count < 1 || !room(cap, 13)", "!room(cap, 13)"), ("p->count < 1 || !room(cap, 13)", "p->count < 1"),
+        ("    for (int i = 0; i < count; i++)\n        if (s[i].n != s[0].n + (uint32_t)i)\n            return 0;\n    uint8_t *h", "    uint8_t *h"),
+    ],
     "pulse": [
         ("0.85f * best", "0.1f * best"), ("0.85f * best", "1.0f * best"), ("isfinite(light[i])", "true"), ("p->count < PULSE_WINDOW)\n        return", "0)\n        return"),
         ("1 - 0.7f * same", "1"), ("60.0f * PULSE_HZ / period", "60.0f * PULSE_HZ / beat"), ("LAG_MIN = 6", "LAG_MIN = 9"), ("LAG_MAX = 43", "LAG_MAX = 36"),
@@ -81,12 +93,12 @@ def noticed(module, old, new):
         t = pathlib.Path(t)
         for f in (ROOT / "src").glob("*.c"):
             text = f.read_text()
-            if f.stem == module:
+            if f.stem == module.split(":")[0]:
                 assert text.count(old) >= 1, f"{module}: not in the code any more: {old}"
                 text = text.replace(old, new, 1)
             (t / f.name).write_text(text)
         cmd = [os.environ.get("CC", "cc"), "-std=c11", "-O1", "-w", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-fsanitize=address,undefined",
-               "-fno-sanitize-recover=all", f"-I{ROOT}/include", f"-I{ROOT}/tests", str(ROOT / f"tests/test_{module}.c"),
+               "-fno-sanitize-recover=all", f"-I{ROOT}/include", f"-I{ROOT}/tests", str(ROOT / f"tests/test_{module.split(':')[-1]}.c"),
                *map(str, t.glob("*.c")), "-lm", "-o", str(t / "t")]
         built = subprocess.run(cmd, capture_output=True, text=True)
         assert built.returncode == 0, built.stderr
@@ -98,7 +110,7 @@ def noticed(module, old, new):
 
 missed = total = 0
 for module, faults in FAULTS.items():
-    if sys.argv[1:] and module not in sys.argv[1:]:
+    if sys.argv[1:] and module.split(":")[-1] not in sys.argv[1:]:
         continue
     for old, new in faults:
         total += 1

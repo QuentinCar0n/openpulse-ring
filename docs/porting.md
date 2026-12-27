@@ -74,6 +74,20 @@ The motion driver works the same way. Use the time of the **interrupt**, not the
 
 A driver is not safe to call from two threads at once.
 
+## Raw data
+
+```c
+static record_light_pack_t held;                       /* 3.5 KB */
+record_light_begin(&held, plan.slots, 1);              /* after every start of the light */
+if (!record_light_add(&held, &round)) {                /* full, a hole, or another LED current */
+    /* write record_light_packed(...), then: */
+    record_light_begin(&held, plan.slots, 1);
+    record_light_add(&held, &round);
+}
+```
+
+Write what is held before you stop the light, and after a `LOST`. One frame holds up to 10 seconds at 25 Hz, and that is what a power cut can cost.
+
 ## Memory
 
 Each structure holds its own buffers, so do not put them on a small stack. `make arm` prints code size. One minute of light at 50 Hz as `float` takes 12 KB. `pulse_read()` needs about 2.5 KB of stack.

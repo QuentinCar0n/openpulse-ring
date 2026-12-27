@@ -14,8 +14,9 @@ VERSION = 1
 HEAD = struct.Struct("<2sBBHIq")
 OVERHEAD = HEAD.size + 4
 MAX_PAYLOAD = 2048
-INFO, PLAN, LIGHT, MOTION, TEMPERATURE, EVENT, GAP, MINUTES = range(1, 9)
-NAMES = {INFO: "info", PLAN: "plan", LIGHT: "light", MOTION: "motion", TEMPERATURE: "temperature", EVENT: "event", GAP: "gap", MINUTES: "minutes"}
+INFO, PLAN, LIGHT, MOTION, TEMPERATURE, EVENT, GAP, MINUTES, LIGHT_PACKED, MOTION_PACKED = range(1, 11)
+NAMES = {INFO: "info", PLAN: "plan", LIGHT: "light", MOTION: "motion", TEMPERATURE: "temperature", EVENT: "event", GAP: "gap", MINUTES: "minutes",
+         LIGHT_PACKED: "light packed", MOTION_PACKED: "motion packed"}
 LEDS = {0: "dark", 1: "led1", 2: "led2", 3: "led3"}
 SOURCES = {1: "light", 2: "motion", 3: "storage"}
 
@@ -140,6 +141,24 @@ def decode(f: Frame) -> Optional[Record]:
             scale = 0.0305e-3 * range_g
             raw = struct.unpack_from(f"<{3 * count}h", p, 7)
             return Motion(first, hz, range_g, [(raw[i] * scale, raw[i + 1] * scale, raw[i + 2] * scale) for i in range(0, 3 * count, 3)])
+        if f.type == LIGHT_PACKED:
+            first, count, slots, chips = struct.unpack_from("<IBBB", p)
+            if not (1 <= count and 1 <= slots <= 6 and 1 <= chips <= 2):
+                raise ValueError("impossible size")
+            pa, bits = p[7:13], Bits(p[13:])
+            marks = [bits.take(2) for _ in range(count)] if bits.take(1) else [0] * count
+            paths = [bits.column(count, 19) for _ in range(slots * chips * 2)]
+            bits.end()
+            return Light(first, [[x * 62 / 255 for x in pa[i:i + 3]] for i in (0, 3)], [bool(m & 1) for m in marks], [bool(m & 2) for m in marks],
+                         [list(row) for row in zip(*paths)], slots, chips)
+        if f.type == MOTION_PACKED:
+            first, count, hz, range_g = struct.unpack_from("<IBBB", p)
+            if not count:
+                raise ValueError("empty")
+            bits, scale = Bits(p[7:]), 0.0305e-3 * range_g
+            axes = [bits.column(count, 16) for _ in range(3)]
+            bits.end()
+            return Motion(first, hz, range_g, [tuple((v - 32768) * scale for v in row) for row in zip(*axes)])
         if f.type == TEMPERATURE:
             _size(p, 2)
             return Temperature(struct.unpack("<h", p)[0] / 100)
@@ -159,6 +178,49 @@ def decode(f: Frame) -> Optional[Record]:
     except (struct.error, KeyError, IndexError, ValueError) as e:
         raise ValueError(f"{NAMES.get(f.type, f.type)} frame {f.seq} at byte {f.offset}: {e}") from e
     return None
+
+
+class Bits:
+    """Reads packed values, highest bit first. ValueError when the bits end too early or make no sense."""
+
+    def __init__(self, data: bytes):
+        self.text = f"{int.from_bytes(data, 'big'):0{8 * len(data)}b}" if data else ""
+        self.at = 0
+
+    def take(self, n: int) -> int:
+        self.at += n
+        if self.at > len(self.text):
+            raise ValueError("packed values end too early")
+        return int(self.text[self.at - n:self.at] or "0", 2)
+
+    def error(self, k: int) -> int:
+        zero = self.text.find("0", self.at)
+        if zero < 0:
+            raise ValueError("packed values end too early")
+        q, self.at = zero - self.at, zero + 1
+        u = q << k | self.take(k)
+        return -(u + 1 >> 1) if u & 1 else u >> 1
+
+    def column(self, n: int, width: int) -> List[int]:
+        order, base = self.take(2), self.take(width)
+        x = [base] if order else []
+        start = len(x)
+        for i in range(start, n):
+            if (i - start) % 32 == 0:
+                k = self.take(5)
+            if k == 31:
+                x.append(self.take(width))
+                continue
+            o = min(order, i)
+            guess = base if not order else x[-1] if o == 1 else 2 * x[-1] - x[-2] if o == 2 else 3 * (x[-1] - x[-2]) + x[-3]
+            x.append(guess + self.error(k))
+            if not 0 <= x[-1] < 1 << width:
+                raise ValueError("a packed value is out of range")
+        return x
+
+    def end(self) -> None:
+        if len(self.text) - self.at >= 8 or "1" in self.text[self.at:]:
+            raise ValueError("bytes left over")
 
 
 def _size(p: bytes, want: int) -> None:

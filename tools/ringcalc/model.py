@@ -198,12 +198,13 @@ PROFILES = [RICH, NORMAL, SAVER]
 
 
 def raw_mb(p: Profile) -> float:
-    """MB of raw data a day, packed. Light at 25 rounds a second on two photodiodes. A: 8 bits a value at rest and 11 while moving,
-    where the format of today takes 24. Motion at 25 Hz, only while something moves: A, 30 % of the day, 11 bits per axis"""
+    """MB of raw data a day, packed. Light at 25 rounds a second on two photodiodes. 8 bits a value at rest and 11 while moving:
+    firmware/tests/test_pack.c reaches 7.4 and 8.6 on artificial signals, frames included. Motion at 25 Hz, only while something moves: A, 30 % of
+    the day, 12 bits per axis, where the test reaches 11.6"""
     if not p.raw:
         return 0.0
     light = 25 * 2 * 3600 / 8 * (p.rest_h * (p.rest_part + p.oxygen_part) * 8 + (p.day_h + 2 * p.sport_min / 60) * 11)
-    return (light + 25 * 3 * 86400 * 0.30 * 11 / 8) / 1e6
+    return (light + 25 * 3 * 86400 * 0.30 * 12 / 8) / 1e6
 
 
 def modes(p: Profile, a: Assume) -> Dict[str, tuple]:

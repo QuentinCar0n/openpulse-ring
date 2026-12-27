@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { BLOCK = 25, GREEN = 0, RED = 1, INFRARED = 2, SECONDS = 480 };
+enum { GREEN = 0, RED = 1, INFRARED = 2, SECONDS = 480, MOTION_BLOCK = 200 };
 static FILE *file;
 static uint32_t seq;
 static uint8_t frame[RECORD_MAX];
@@ -25,8 +25,7 @@ static lis2dux12_t motion;
 static tmp119_t skin;
 static clockfit_t light_clock, motion_clock;
 static max86141_plan_t plan;
-static max86141_round_t block[BLOCK];
-static int held;
+static record_light_pack_t held; /* light that waits for its frame: up to 10 seconds */
 static heart_t heart;
 static float first[BEATS_SAMPLES], second[BEATS_SAMPLES]; /* the window that is being measured, per colour */
 static int got;
@@ -54,12 +53,12 @@ static void save(size_t n) {
 }
 static void save_light(void) {
     int64_t t;
-    if (!held)
+    if (!held.count)
         return;
-    if (!clockfit_time(&light_clock, block[0].n, &t)) /* a window that ends before the first interrupt: the end is known */
-        t = us(now - held / (double)max86141_hz(plan.rate));
-    save(record_light(frame, sizeof frame, seq, t, block, held, plan.slots, 1));
-    held = 0;
+    if (!clockfit_time(&light_clock, held.first, &t)) /* a window that ends before the first interrupt: the end is known */
+        t = us(now - held.count / (double)max86141_hz(plan.rate));
+    save(record_light_packed(frame, sizeof frame, seq, t, &held));
+    held.count = 0;
 }
 static void clear_minute(void) {
     minute = (record_minute_t){RECORD_NOTHING, RECORD_NOTHING, RECORD_NOTHING, RECORD_NOTHING, RECORD_NOTHING, 0, 80, 0};
@@ -95,11 +94,10 @@ static void read_light(int64_t irq_us) {
     need(e == 0, "light poll");
     max86141_round_t r;
     while (max86141_take(&light, &r) == 0) {
-        if (held && memcmp(r.pa, block[0].pa, sizeof r.pa))
+        if (!record_light_add(&held, &r)) { /* full, or another LED current */
             save_light();
-        block[held++] = r;
-        if (held == BLOCK)
-            save_light();
+            need(record_light_add(&held, &r), "light round");
+        }
         if (r.settling || r.clipped || got == BEATS_SAMPLES) { /* only an unbroken window counts */
             got = 0;
             continue;
@@ -126,37 +124,52 @@ static void change(duty_mode_t to) {
     mode = to;
     if (to == DUTY_DARK)
         return;
-    plan = (max86141_plan_t){.rate = to == DUTY_REST ? MAX86141_50HZ : MAX86141_25HZ, .slots = 1, .slot = {{0, MAX86141_LED1}},
+    plan = (max86141_plan_t){.rate = MAX86141_25HZ, .slots = 1, .slot = {{0, MAX86141_LED1}},
         .start_ma = {known_ma[0], known_ma[1], known_ma[2]}, .max_ma = {40, 40, 40}, .diode_pf = {50, 50}};
     if (to == DUTY_REST)
         plan.slot[0].led = MAX86141_LED3;
     if (to == DUTY_OXYGEN)
         plan.slots = 2, plan.slot[0].led = MAX86141_LED2, plan.slot[1].led = MAX86141_LED3;
-    need(max86141_start(&light, &plan) == 0, "light start");
+    need(max86141_start(&light, &plan) == 0 && record_light_begin(&held, plan.slots, 1), "light start");
     clockfit_init(&light_clock, (double)max86141_hz(plan.rate), .05);
     pulse_init(&pulse, 1);
     save(record_plan(frame, sizeof frame, seq, us(now), &plan, 1));
+}
+/* Raw movement is kept only when something moved in this block or in the one before */
+static lis2dux12_sample_t waiting[MOTION_BLOCK];
+static int waits;
+static bool moved_now;
+static void save_motion(void) {
+    static bool before = true;
+    int64_t t;
+    if (waits && (moved_now || before)) {
+        if (!clockfit_time(&motion_clock, waiting[0].n, &t))
+            t = us(now - waits / (double)lis2dux12_hz(motion.rate));
+        save(record_motion_packed(frame, sizeof frame, seq, t, waiting, waits, motion.rate, motion.range));
+    }
+    before = moved_now, moved_now = false, waits = 0;
 }
 /* Mean change of the acceleration since the last call, in mg */
 static float read_motion(int64_t irq_us) {
     if (irq_us)
         clockfit_add(&motion_clock, lis2dux12_irq_sample(&motion), irq_us);
     need(lis2dux12_poll(&motion) == 0, "motion poll");
-    lis2dux12_sample_t s[64];
     static lis2dux12_sample_t before;
+    lis2dux12_sample_t s;
     int n = 0;
-    int64_t t;
     float sum = 0;
-    while (n < 64 && lis2dux12_take(&motion, &s[n]) == 0) {
+    for (; lis2dux12_take(&motion, &s) == 0; n++) {
         for (int a = 0; a < 3; a++) {
-            sum += before.xyz[2] ? fabsf((float)(s[n].xyz[a] - before.xyz[a])) * lis2dux12_mg(motion.range) : 0;
-            g_now[a] = s[n].xyz[a] * lis2dux12_mg(motion.range) / 1000;
+            sum += before.xyz[2] ? fabsf((float)(s.xyz[a] - before.xyz[a])) * lis2dux12_mg(motion.range) : 0;
+            g_now[a] = s.xyz[a] * lis2dux12_mg(motion.range) / 1000;
         }
-        before = s[n++];
+        before = waiting[waits++] = s;
+        moved_now |= sum > (float)(n + 1);
+        if (waits == MOTION_BLOCK)
+            save_motion();
     }
-    if (n && clockfit_time(&motion_clock, s[0].n, &t))
-        save(record_motion(frame, sizeof frame, seq, t, s, n, motion.rate, motion.range));
-    return n ? sum / (float)n : 0;
+    float mean = n ? sum / (float)n : 0;
+    return mean;
 }
 int main(int argc, char **argv) {
     need(argc == 2 && (file = fopen(argv[1], "wb")), "usage: sim_ring FILE");
@@ -177,9 +190,9 @@ int main(int argc, char **argv) {
     motion.bus = (spi_bus_t){msim_xfer, msim_sleep, 0};
     skin = (tmp119_t){.bus = {tsim_xfer, tsim_sleep, 0}, .addr = 0x48};
     need(max86141_init(&light, 1) == 0, "light chip");
-    need(lis2dux12_init(&motion) == 0 && lis2dux12_start(&motion, LIS2DUX12_50HZ, LIS2DUX12_8G) == 0, "motion chip");
+    need(lis2dux12_init(&motion) == 0 && lis2dux12_start(&motion, LIS2DUX12_25HZ, LIS2DUX12_8G) == 0, "motion chip");
     need(tmp119_init(&skin) == 0, "temperature chip");
-    clockfit_init(&motion_clock, 50, .05);
+    clockfit_init(&motion_clock, 25, .05);
     save(record_info(frame, sizeof frame, seq, 0, 0, "simulated ring"));
 
     static const duty_plan_t shortened = {.day_every_s = 60, .day_window_s = 30, .rest_every_s = 60, .rest_window_s = 60,
@@ -216,8 +229,9 @@ int main(int argc, char **argv) {
         }
         if (ms % 1000)
             continue;
-        float change_mg = read_motion(motion_us);
-        motion_us = 0;
+        static float change_mg;
+        if (ms % 2000 == 0) /* every second second, so that the buffer reaches the mark where the chip gives its interrupt */
+            change_mg = read_motion(motion_us), motion_us = 0;
         moved += change_mg / 60;
         duty_input_t in = {.worn = true, .moving = change_mg > 1, .charging = ms <= 10000, .battery = 80};
         minute.flags |= (uint8_t)(RECORD_WORN | (duty.resting ? RECORD_RESTING : 0) | (in.charging ? RECORD_CHARGING : 0));
@@ -240,6 +254,7 @@ int main(int argc, char **argv) {
         }
     }
     change(DUTY_DARK);
+    save_motion();
     save(record_minutes(frame, sizeof frame, seq, 0, minutes, SECONDS / 60));
     need(lis2dux12_off(&motion) == 0 && fclose(file) == 0, "end");
 
@@ -252,7 +267,7 @@ int main(int argc, char **argv) {
         if (q->rmssd_tenths != RECORD_NOTHING) changes++, need(fabs(q->rmssd_tenths / 10.0 - truth) < 12, "change from beat to beat");
         if (q->ratio_thousandths != RECORD_NOTHING) ratios++, need(abs(q->ratio_thousandths - 600) < 15, "ratio of 0.6");
     }
-    need(fabs(clockfit_hz(&motion_clock) / 50.6 - 1) < 1e-3, "the clock of the motion chip runs 1.2 % fast");
+    need(fabs(clockfit_hz(&motion_clock) / 25.3 - 1) < 1e-3, "the clock of the motion chip runs 1.2 % fast");
     printf("true: %.1f bpm, RMSSD %.1f ms over the whole time, red/infrared 0.600\n", rate, truth);
     printf("%u frames. Seconds with light: green %ld, infrared %ld, red and infrared %ld, dark %ld\n", seq, lit[DUTY_DAY], lit[DUTY_REST], lit[DUTY_OXYGEN], lit[DUTY_DARK]);
     need(rates >= 6 && changes >= 4 && ratios >= 2, "enough values");

@@ -6,7 +6,7 @@ WARN = -std=c11 -Wall -Wextra -Wshadow -Wstrict-prototypes -Werror
 SAN = -fsanitize=address,undefined -fno-sanitize-recover=all
 HOST = $(WARN) -g -O1 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE $(SAN) -Iinclude -Itests
 PYTHON ?= python3
-TESTS = max86141 lis2dux12 tmp119 clockfit record pulse beats oxygen duty
+TESTS = max86141 lis2dux12 tmp119 clockfit record pack pulse beats oxygen duty
 LIB = $(wildcard src/*.c)
 HEAD = $(wildcard include/*.h tests/*.h)
 

@@ -6,7 +6,7 @@
 
 1. A cell that is on sale fits into a band of 6.09 x 2.28 mm: 4.5 x 1.4 x 31.9 mm, 11.5 mAh. Size 6 takes only 9.4 mAh and size 7 only 10.4 mAh.
 2. It allows 34 uA on average for 12 days, and 27 uA for 15 days.
-3. The rich plan, which is the default, needs 39 uA, or 63 uA in the high case. **The target is not reached: 10 days, or 6.**
+3. The rich plan, which is the default, needs 40 uA, or 64 uA in the high case. **The target is not reached: 10 days, or 6.**
 4. The normal plan, without raw data, reaches 12 days, or 7 in the high case. The saving plan reaches 16, or 10.
 5. A band that is 1.5 mm wider holds almost twice the energy.
 
@@ -34,9 +34,18 @@ The firmware uses the same windows, in [`duty.c`](../firmware/src/duty.c). The s
 
 ## Raw data
 
-- **Packing.** The calculation packs light into 8 to 11 bits a value, where the [format](record-format.md) of today takes 24, and keeps raw movement only while something moves. **This is not written yet.** Without it, the memory fills in less than half the time.
+- **Packing.** [`record`](../firmware/include/record.h) packs light and motion without loss. On artificial signals it needs 7.4 bits a value for light at rest and 8.6 while moving, instead of 24. The calculation counts with 8 and 11. Raw movement is kept only while something moves. See the [format](record-format.md#packed-light-and-motion).
 - **Sending.** Raw data leaves while the ring is on its charger. Sending it every day from the cell would cost about one day of battery life.
 - **Memory.** With the minutes, 32 MB hold 4 to 5 days. The battery lasts longer, so without a charger for that time the ring sends a part by radio or drops the oldest raw data. Minutes are never dropped.
+
+## What the firmware does not do yet
+
+The calculation is ahead of the light driver in two points. **Until both are written, the ring would draw more than this page says.**
+
+- **Short flashes.** The driver always uses flashes of 117 us. The calculation counts with 29 us for infrared.
+- **Little light.** The driver raises the LED current until the light fills 35 to 75 % of the scale, or until `max_ma`. The calculation assumes just enough light for a clean pulse, which fills about 3 %. Too much light also makes raw data about 40 % larger.
+
+Writing raw data into the memory chip, and sending it on the charger, are not written either.
 
 ## Corrected on 27 December 2026
 
@@ -95,7 +104,7 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | still: red and infrared | 2.10 | 194 | 379 | 17.0 | 33.2 |
 | moving: green, 30 s every 5 min | 0.95 | 134 | 267 | 5.3 | 10.6 |
 | sport: two green flashes | 0.50 | 493 | 997 | 10.3 | 20.8 |
-| keeping raw data | 24.00 | 9 | 18 | 8.8 | 18.1 |
+| keeping raw data | 24.00 | 9 | 19 | 9.1 | 18.9 |
 
 ### What 'always on' is made of, uW
 
@@ -115,7 +124,7 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 
 | Profile | Average, uW, expected / high | uA at 3.6 V | Days, expected | Days, high case |
 | --- | --- | --- | --- | --- |
-| rich | 142 / 228 | 39 / 63 | 10.3 | 5.7 |
+| rich | 142 / 229 | 40 / 64 | 10.3 | 5.7 |
 | normal | 126 / 195 | 35 / 54 | 11.7 | 6.7 |
 | saver | 90 / 126 | 25 / 35 | 16.2 | 10.2 |
 
@@ -132,13 +141,13 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | 9 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
 | 9 | made to measure, 13.8 mAh | 12.3 / 6.8 | 14.0 / 8.0 | 19.4 / 12.3 |
 | 10 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 10 | made to measure, 15.1 mAh | 13.6 / 7.4 | 15.3 / 8.7 | 21.3 / 13.5 |
+| 10 | made to measure, 15.1 mAh | 13.5 / 7.4 | 15.3 / 8.7 | 21.3 / 13.5 |
 | 11 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 11 | made to measure, 16.5 mAh | 14.8 / 8.1 | 16.7 / 9.5 | 23.2 / 14.7 |
+| 11 | made to measure, 16.5 mAh | 14.7 / 8.1 | 16.7 / 9.5 | 23.2 / 14.7 |
 | 12 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 12 | made to measure, 17.8 mAh | 16.0 / 8.8 | 18.1 / 10.3 | 25.1 / 15.9 |
+| 12 | made to measure, 17.8 mAh | 15.9 / 8.8 | 18.1 / 10.3 | 25.1 / 15.9 |
 | 13 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 13 | made to measure, 19.2 mAh | 17.2 / 9.4 | 19.5 / 11.1 | 27.0 / 17.1 |
+| 13 | made to measure, 19.2 mAh | 17.1 / 9.4 | 19.5 / 11.1 | 27.0 / 17.1 |
 
 ### Compromises, size 10, expected / high
 
@@ -147,24 +156,24 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | 6.09 x 2.28 | GRP140432 | 11.5 | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
 | 6.09 x 2.65 | GRP140432 | 11.5 | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
 | 7.1 x 2.35 | GRP1606024 | 14 | 12.9 / 7.1 | 14.6 / 8.3 | 20.3 / 12.8 |
-| 7.6 x 2.35 | GRP1606027 | 21 | 20.1 / 11.1 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 8.1 x 2.35 | GRP1606027 | 21 | 20.1 / 11.1 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 8.1 x 2.45 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 8.1 x 2.65 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 7.6 x 2.35 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
+| 8.1 x 2.35 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
+| 8.1 x 2.45 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 8.1 x 2.65 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
 
 ### Stage A, 8.5 x 3.0 mm with thicker walls, expected / high
 
 | US size | Cell | mAh | rich, days | normal, days | saver, days |
 | --- | --- | --- | --- | --- | --- |
-| 6 | GRP1606027 | 21 | 20.1 / 11.1 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 7 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 8 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 9 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 10 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 11 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 12 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 13 | GRP1607030 | 27 | 25.6 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 6 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
+| 7 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 8 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 9 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 10 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 11 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 12 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 13 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
 
-Raw data of the plan 'rich': 6.1 MB a day, so 5.3 days in 32 MB.
+Raw data of the plan 'rich': 6.3 MB a day, so 5.1 days in 32 MB.
 
 Board arc from the part list: 27.7 mm at 5.0 mm width, 21.2 mm at 7.0 mm; 28 mm is reserved.

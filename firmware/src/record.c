@@ -90,6 +90,174 @@ size_t record_motion(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, co
     }
     return seal(out, RECORD_MOTION, seq, time_us, 7 + 6u * (unsigned)count);
 }
+/* Packing: guess each value from the ones before it, then write the small error with few bits (Rice code). See docs/record-format.md */
+enum { CHUNK = 32, PLAIN = 31, ORDERS = 4, LIGHT_BITS = 19, MOTION_BITS = 16 };
+typedef struct {
+    uint8_t *p;
+    size_t bit, cap; /* in bits */
+} bits_t;
+static void put(bits_t *b, uint32_t v, int n) { /* highest bit first. What does not fit is only counted */
+    for (int i = n; i--; b->bit++) {
+        if (b->bit >= b->cap)
+            continue;
+        uint8_t *at = b->p + b->bit / 8, m = (uint8_t)(0x80 >> b->bit % 8);
+        *at = (uint8_t)(v >> i & 1 ? *at | m : *at & ~m);
+    }
+}
+typedef int32_t get_t(const void *from, int i);
+typedef struct {
+    get_t *get;
+    const void *from;
+    int n, width;
+    int32_t base; /* order 0: the mean. Else the first value */
+} column_t;
+static uint32_t error(const column_t *c, int order, int i) { /* 0, -1, 1, -2 ... become 0, 1, 2, 3 ... */
+    int32_t x = c->get(c->from, i), guess = c->base;
+    if (order) {
+        int32_t a = c->get(c->from, i - 1), b = i > 1 ? c->get(c->from, i - 2) : 0;
+        int use = order < i ? order : i;
+        guess = use == 1 ? a : use == 2 ? 2 * a - b : 3 * (a - b) + c->get(c->from, i - 3);
+    }
+    int32_t d = x - guess;
+    return d < 0 ? 2 * (uint32_t)-d - 1 : 2 * (uint32_t)d;
+}
+/* Writes a column, or with b = 0 only returns its size in bits */
+static size_t column(bits_t *b, const column_t *c, int order) {
+    size_t total = 2 + (size_t)c->width;
+    if (b)
+        put(b, (uint32_t)order, 2), put(b, (uint32_t)c->base, c->width);
+    for (int from = order > 0; from < c->n; from += CHUNK) {
+        int n = c->n - from < CHUNK ? c->n - from : CHUNK, k = PLAIN, guess = 0;
+        size_t least = (size_t)(n * c->width);
+        uint32_t e[CHUNK], sum = 0;
+        for (int i = 0; i < n; i++)
+            sum += e[i] = error(c, order, from + i);
+        while (sum >> guess > (uint32_t)n) /* the best number of plain bits is close to the size of a typical error */
+            guess++;
+        for (int t = guess > 1 ? guess - 2 : 0; t <= guess && t < PLAIN; t++) {
+            size_t size = (size_t)n * (1 + (unsigned)t);
+            for (int i = 0; i < n; i++)
+                size += e[i] >> t;
+            if (size < least)
+                least = size, k = t;
+        }
+        total += 5 + least;
+        if (!b)
+            continue;
+        put(b, (uint32_t)k, 5);
+        for (int i = 0; i < n; i++) {
+            if (k == PLAIN) {
+                put(b, (uint32_t)c->get(c->from, from + i), c->width);
+                continue;
+            }
+            for (uint32_t q = e[i] >> k; q--;)
+                put(b, 1, 1);
+            put(b, 0, 1), put(b, e[i], k);
+        }
+    }
+    return total;
+}
+static void pack(bits_t *b, column_t c) {
+    int64_t sum = 0;
+    for (int i = 0; i < c.n; i++)
+        sum += c.get(c.from, i);
+    int32_t mean = (int32_t)(sum / c.n), first = c.get(c.from, 0);
+    int best = 0;
+    size_t least = SIZE_MAX;
+    for (int order = 0; order < ORDERS; order++) {
+        c.base = order ? first : mean;
+        size_t size = column(0, &c, order);
+        if (size < least)
+            least = size, best = order;
+    }
+    c.base = best ? first : mean;
+    column(b, &c, best);
+}
+static size_t close_bits(bits_t *b) { /* fills the last byte with zeros. Bytes used, or 0 when it did not fit */
+    while (b->bit % 8)
+        put(b, 0, 1);
+    return b->bit <= b->cap ? b->bit / 8 : 0;
+}
+static bits_t open_bits(uint8_t *payload, size_t cap, size_t head) {
+    size_t most = cap - RECORD_OVERHEAD < RECORD_MAX_PAYLOAD ? cap - RECORD_OVERHEAD : RECORD_MAX_PAYLOAD;
+    return (bits_t){payload + head, 0, 8 * (most - head)};
+}
+
+typedef struct {
+    const uint32_t *v;
+    int step;
+} path_t;
+static int32_t path_value(const void *from, int i) {
+    const path_t *p = from;
+    return (int32_t)p->v[i * p->step];
+}
+bool record_light_begin(record_light_pack_t *p, int slots, int chips) {
+    p->count = 0;
+    p->slots = (uint8_t)slots, p->chips = (uint8_t)chips;
+    return slots >= 1 && slots <= MAX86141_SLOTS && chips >= 1 && chips <= 2;
+}
+bool record_light_add(record_light_pack_t *p, const max86141_round_t *r) {
+    int paths = p->slots * p->chips * MAX86141_CH;
+    if (!p->count)
+        p->first = r->n, memcpy(p->pa, r->pa, sizeof p->pa);
+    if (p->count == RECORD_PACK_ROUNDS || (p->count + 1) * paths > RECORD_PACK_VALUES || r->n != p->first + (uint32_t)p->count ||
+        memcmp(p->pa, r->pa, sizeof p->pa))
+        return false;
+    uint32_t *v = p->v + p->count * paths;
+    for (int s = 0; s < p->slots; s++)
+        for (int c = 0; c < p->chips; c++)
+            for (int ch = 0; ch < MAX86141_CH; ch++)
+                *v++ = r->light[s][c][ch];
+    p->marks[p->count++] = (uint8_t)(r->settling | r->clipped << 1);
+    return true;
+}
+size_t record_light_packed(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const record_light_pack_t *p) {
+    int paths = p->slots * p->chips * MAX86141_CH;
+    bool marked = false;
+    if (p->count < 1 || !room(cap, 13))
+        return 0;
+    for (int i = 0; i < p->count * paths; i++)
+        if (p->v[i] > MAX86141_FULL)
+            return 0;
+    for (int i = 0; i < p->count; i++)
+        marked |= p->marks[i] != 0;
+    uint8_t *h = out + HEAD;
+    le(h, p->first, 4);
+    h[4] = (uint8_t)p->count, h[5] = p->slots, h[6] = p->chips;
+    memcpy(h + 7, p->pa, 6);
+    bits_t b = open_bits(h, cap, 13);
+    put(&b, marked, 1);
+    for (int i = 0; marked && i < p->count; i++)
+        put(&b, p->marks[i], 2);
+    for (int k = 0; k < paths; k++)
+        pack(&b, (column_t){path_value, &(path_t){p->v + k, paths}, p->count, LIGHT_BITS, 0});
+    size_t n = close_bits(&b);
+    return n ? seal(out, RECORD_LIGHT_PACKED, seq, time_us, 13 + n) : 0;
+}
+typedef struct {
+    const lis2dux12_sample_t *s;
+    int axis;
+} axis_t;
+static int32_t axis_value(const void *from, int i) {
+    const axis_t *a = from;
+    return a->s[i].xyz[a->axis] + 32768;
+}
+size_t record_motion_packed(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const lis2dux12_sample_t *s, int count,
+                            lis2dux12_rate_t rate, lis2dux12_range_t range) {
+    if (count < 1 || count > 255 || !room(cap, 7))
+        return 0;
+    for (int i = 0; i < count; i++)
+        if (s[i].n != s[0].n + (uint32_t)i)
+            return 0;
+    uint8_t *h = out + HEAD;
+    le(h, s[0].n, 4);
+    h[4] = (uint8_t)count, h[5] = (uint8_t)lis2dux12_hz(rate), h[6] = (uint8_t)(2 << range);
+    bits_t b = open_bits(h, cap, 7);
+    for (int a = 0; a < 3; a++)
+        pack(&b, (column_t){axis_value, &(axis_t){s, a}, count, MOTION_BITS, 0});
+    size_t n = close_bits(&b);
+    return n ? seal(out, RECORD_MOTION_PACKED, seq, time_us, 7 + n) : 0;
+}
 static size_t small(uint8_t *out, size_t cap, record_type_t type, uint32_t seq, int64_t time_us, uint64_t v, int bytes) {
     if (!room(cap, (size_t)bytes))
         return 0;

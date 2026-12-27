@@ -33,7 +33,7 @@ This takes two rings:
 | Housing | Printed or machined, can be opened | Titanium outside, clear resin inside |
 | Can be built today? | Yes, if the supplier sells single cells | Not before ring A has given its numbers |
 
-**Ring B does not reach its battery target with the rich plan, which is the default.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. The rich plan needs 39 to 63 uA by calculation. The full sum is in [battery](battery.md).
+**Ring B does not reach its battery target with the rich plan, which is the default.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. The rich plan needs 40 to 64 uA by calculation. The full sum is in [battery](battery.md).
 
 ### What will not equal a finished product
 
@@ -180,7 +180,7 @@ The model, all inputs and every table are in [battery](battery.md). In short, fo
 | Hand still, infrared, 11.9 h | 30 uW | 56 uW |
 | Hand still, red and infrared, 2.1 h | 17 uW | 33 uW |
 | Half an hour of sport | 10 uW | 21 uW |
-| Keeping raw data | 9 uW | 18 uW |
+| Keeping raw data | 9 uW | 19 uW |
 | Moving, green, 30 s every 5 min | 5 uW | 11 uW |
 
 **Check against the real world:** Oura publishes 6 to 9 days, and two teardowns report 10.2 and 10.5 mAh. That makes 49 to 73 uA. A finished product by experts is therefore closer to our high case than to our expected case.
@@ -199,7 +199,7 @@ The numbers include keeping raw data and sending it on the charger. Sending it f
 
 One minute takes 16 bytes: heart rate, confidence, RMSSD, temperature, red-infrared ratio, movement, battery and flags. In frames of one hour, 250 days take 5.9 MB of the 32 MB. See the [recording format](record-format.md).
 
-The rest is for raw data: about 6 MB a day in the rich plan, so 4 to 5 days. Raw data leaves on the charger, and the oldest is overwritten first. The calculation needs packed data, and **the packing is not written yet**.
+The rest is for raw data: about 6 MB a day in the rich plan, so 4 to 5 days. Raw data leaves on the charger, and the oldest is overwritten first. The firmware packs it without loss. The driver for the memory chip is not written yet.
 
 ## 8. Antenna
 
