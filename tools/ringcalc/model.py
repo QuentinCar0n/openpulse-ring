@@ -95,12 +95,12 @@ def made_to_measure(us: float, s: Shell = SHELL) -> Cell:
 # mm2 of body, from datasheets (D) unless marked A
 PARTS = {
     "nRF54L15 CSP 2.4 x 2.2": 5.3, "MAX86141 2.05 x 1.85": 3.8, "LIS2DUX12 2 x 2": 4.0, "TMP119 0.95 x 1.49": 1.4, "BQ25180 1.6 x 1.1": 1.8,
-    "TPS62840 0.97 x 1.47": 1.4, "TPS63900 2.5 x 2.5": 6.3, "flash in WLCSP (A)": 5.0, "crystals (A)": 3.5, "inductors (A)": 5.8,
+    "TPS62840 0.97 x 1.47": 1.4, "TPS63900 2.5 x 2.5": 6.3, "memory AT25SL2561C 3.36 x 3.79": 12.7, "lamp switch (A)": 1.0, "crystals (A)": 3.5, "inductors (A)": 5.8,
     "capacitors, resistors, matching (A)": 9.0, "battery protection (A)": 3.0,
 }
 
 
-def board_arc(width: float = 5.0, filled: float = 0.45, optics: float = 0.0, antenna: float = 5.0) -> float:
+def board_arc(width: float = 5.0, filled: float = 0.52, optics: float = 0.0, antenna: float = 5.0) -> float:
     """mm of arc. Optics sit on the finger face, behind the parts, so they do not add. filled: part of the area under bodies (A)"""
     return max(sum(PARTS.values()) / filled / width, optics) + antenna
 
@@ -124,14 +124,22 @@ class Assume:
     led_supply: float = 0.88   # A, TPS63900 at 3.3 V
     cpu_busy: float = 0.001    # A: part of the time at full speed, day and night average
     cpu_mw: float = 8.0        # A
-    radio_uw: float = 8.0      # A: a sign of life every 5 s and one transfer a day
+    radio_uw: float = 8.0      # A: a sign of life every 5 s and one transfer of the minutes a day
+    protection_ua: float = 4.0 # A: protection chip at the cell
+    store_uj: float = 0.11     # A: per byte of raw data. 0.055 to write and erase (D: AT25SL2561C), as much for reading sensors and packing
     usable: float = 0.85       # A: of the printed capacity, down to cut-off, cold and first ageing
 
 
 EXPECTED = Assume()
-HIGH = Assume(green_ma=20, ir_ma=10, red_ma=20, afe=1.5, buck=0.85, led_supply=0.85, cpu_busy=0.002, radio_uw=16.0, usable=0.75)
+HIGH = Assume(green_ma=20, ir_ma=10, red_ma=20, afe=1.5, buck=0.85, led_supply=0.85, cpu_busy=0.002, radio_uw=16.0, store_uj=0.22, usable=0.75)
 
 FLASH_S = 119.4e-6  # D: 62 mA at 25 Hz takes 185 uA from the LED supply (MAX86141), so one flash lasts this long
+# D+C: a flash of 29.4 us needs 2.36 times the current of one of 117.3 us for the same share of noise (MAX86141, pulse of 1 %), and
+# lasts 33.9 us with 4 us of settling. short() gives the current of a long flash with the same energy
+def short(ma: float) -> float:
+    return ma * 2.36 * 33.9e-6 / FLASH_S
+
+
 LED_V = 3.3         # C: green needs up to 2.8 V, the driver 0.16 V, the chip asks for at least 3.1 V
 AFE_UA = {25: 11.0, 50: 23.0, 100: 46.0}  # D: MAX86141, one flash per round, low-power mode, LEDs at 0 mA
 
@@ -143,15 +151,20 @@ def light(name: str, hz: int, flashes: List[float], a: Assume) -> Draw:
     return Draw(name, led + afe, "D+A")
 
 
-def base(a: Assume, motion_ua: float) -> List[Draw]:
+MOTION_UA = 6.5  # D: LIS2DUX12 at 50 Hz, used for 25 Hz too. The datasheet gives 3 uA only for 1.6 Hz
+
+
+def base(a: Assume) -> List[Draw]:
     r = 1.8 / a.buck
     return [
         Draw("processor asleep, 3 uA at 3 V", 9.0 / a.buck, "D"),
         Draw("processor awake", a.cpu_busy * a.cpu_mw * 1000 / a.buck, "A"),
         Draw("charger on standby, 3 uA", 3.0 * 3.7, "D"),
-        Draw(f"motion sensor, {motion_ua:g} uA", motion_ua * r, "D"),
-        Draw("flash memory asleep", 1.0 * r, "A"),
-        Draw("skin temperature, once a minute", 0.2 * r, "C"),
+        Draw(f"battery protection, {a.protection_ua:g} uA", a.protection_ua * 3.6, "A"),
+        Draw(f"motion sensor, {MOTION_UA:g} uA", MOTION_UA * r, "D"),
+        Draw("light chip asleep, 0.6 uA", 0.6 * r, "D"),
+        Draw("memory asleep", 1.0 * r, "A"),
+        Draw("skin temperature, four times a minute", 0.8 * r, "C"),
         Draw("Bluetooth", a.radio_uw, "A"),
     ]
 
@@ -161,30 +174,48 @@ class Profile:
     """What the ring measures in one day"""
     name: str
     night_h: float = 8
-    night_hz: int = 25
-    night_part: float = 1.0       # part of the night with light
+    still_h: float = 6            # A: hours awake with a still hand. The firmware uses infrared then, as at night
+    rest_part: float = 1.0        # part of the night and of the still hours with light
+    oxygen_part: float = 0.15     # part of the night and of the still hours with red next to infrared
     day_every_min: float = 5      # one window every ... minutes
     day_window_s: float = 30
     sport_min: float = 30
-    spo2_part: float = 0.10       # part of the night
-    motion_ua: float = 6.5        # D: 50 Hz low-power mode. 3.0: 25 Hz ultralow-power mode
+    raw: bool = False             # keep raw data, not only the minutes
+
+    @property
+    def rest_h(self) -> float:
+        return self.night_h + self.still_h
+
+    @property
+    def day_h(self) -> float:
+        return (24 - self.rest_h - self.sport_min / 60) * self.day_window_s / 60 / self.day_every_min
 
 
-FULL = Profile("all sensors", night_hz=50, day_every_min=5, sport_min=30, spo2_part=0.10)
-NORMAL = Profile("normal", night_hz=25, day_every_min=5, sport_min=30, spo2_part=0.05)
-SAVER = Profile("saver", night_hz=25, night_part=0.5, day_every_min=15, sport_min=0, spo2_part=0.0, motion_ua=3.0)
-PROFILES = [FULL, NORMAL, SAVER]
+RICH = Profile("rich", raw=True)
+NORMAL = Profile("normal", oxygen_part=0.05)
+SAVER = Profile("saver", rest_part=0.5, day_every_min=15, sport_min=0, oxygen_part=0.0)
+PROFILES = [RICH, NORMAL, SAVER]
+
+
+def raw_mb(p: Profile) -> float:
+    """MB of raw data a day, packed. Light at 25 rounds a second on two photodiodes. A: 8 bits a value at rest and 11 while moving,
+    where the format of today takes 24. Motion at 25 Hz, only while something moves: A, 30 % of the day, 11 bits per axis"""
+    if not p.raw:
+        return 0.0
+    light = 25 * 2 * 3600 / 8 * (p.rest_h * (p.rest_part + p.oxygen_part) * 8 + (p.day_h + 2 * p.sport_min / 60) * 11)
+    return (light + 25 * 3 * 86400 * 0.30 * 11 / 8) / 1e6
 
 
 def modes(p: Profile, a: Assume) -> Dict[str, tuple]:
     """name: (draw while running, hours a day)"""
-    awake = 24 - p.night_h - p.sport_min / 60
+    ir, oxygen = short(a.ir_ma), p.rest_h * p.oxygen_part
     return {
-        "always on": (Draw("", sum(d.uw for d in base(a, p.motion_ua)), ""), 24.0),
-        f"night: infrared, {p.night_hz} Hz": (light("", p.night_hz, [a.ir_ma], a), p.night_h * p.night_part),
-        "night: oxygen raw data, red and infrared, 25 Hz": (light("", 25, [a.red_ma, a.ir_ma], a), p.night_h * p.spo2_part),
-        f"day: green, 25 Hz, {p.day_window_s:g} s every {p.day_every_min:g} min": (light("", 25, [a.green_ma], a), awake * p.day_window_s / 60 / p.day_every_min),
-        "sport: two green flashes, 50 Hz": (light("", 50, [2 * a.green_ma] * 2, a), p.sport_min / 60),
+        "always on": (Draw("", sum(d.uw for d in base(a)), ""), 24.0),
+        "still: infrared": (light("", 25, [ir], a), p.rest_h * p.rest_part - oxygen),
+        "still: red and infrared": (light("", 25, [a.red_ma, ir], a), oxygen),
+        f"moving: green, {p.day_window_s:g} s every {p.day_every_min:g} min": (light("", 25, [a.green_ma], a), p.day_h),
+        "sport: two green flashes": (light("", 25, [2 * a.green_ma] * 2, a), p.sport_min / 60),
+        "keeping raw data": (Draw("", raw_mb(p) * 1e6 * a.store_uj / 86400 / a.buck, "A"), 24.0),
     }
 
 

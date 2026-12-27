@@ -35,8 +35,8 @@ flowchart LR
 | `DARK` | none | Charging, battery at 5 % or less, or between windows |
 | `WEAR_CHECK` | a short look | Not worn, and moved since the last look. At most once a minute |
 | `DAY` | green, 25 Hz | 30 s every 5 minutes |
-| `REST` | infrared, 25 or 50 Hz | After 10 minutes without movement |
-| `OXYGEN` | red and infrared, 25 Hz | At rest, one minute every 10 or 20 |
+| `REST` | infrared, 25 Hz | After 10 minutes without movement, day or night |
+| `OXYGEN` | red and infrared, 25 Hz | At rest, 90 s every 10 minutes, or 60 s every 20 |
 | `SPORT` | green without a break | When the person asks for it |
 
 Turning over in bed does not end the rest. Movement has to add up to about a minute. At 15 % battery the saving plan takes over.

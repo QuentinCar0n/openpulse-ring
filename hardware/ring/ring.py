@@ -69,7 +69,7 @@ def on_board(r, size, s, z, inward=False):
 # name: (along, across, high), s, z. Bodies from datasheets where docs/specification.md names them, else assumptions
 CHIP = {
     "nRF54L15": ((2.4, 2.2, 0.45), -1.6, -1.15), "MAX86141": ((1.85, 2.05, 0.5), 1.5, -1.15), "LIS2DUX12": ((2.0, 2.0, 0.74), 4.3, -1.15),
-    "memory": ((2.3, 2.1, 0.5), -1.6, 1.25), "BQ25180": ((1.6, 1.1, 0.5), -7.3, -1.7), "TPS62840": ((1.47, 0.97, 0.5), -7.3, -0.2),
+    "lamp switch": ((1.2, 0.8, 0.5), -1.6, 1.25), "memory": ((3.361, 3.794, 0.517), 9.0, 0.0), "BQ25180": ((1.6, 1.1, 0.5), -7.3, -1.7), "TPS62840": ((1.47, 0.97, 0.5), -7.3, -0.2),
     "TPS63900": ((2.5, 2.5, 0.8), -10.2, -1.0), "protection": ((1.5, 1.5, 0.5), -12.6, 1.4),
 }
 PASSIVE = {
@@ -77,8 +77,9 @@ PASSIVE = {
     "inductor LED": ((2.0, 1.2, 0.8), -10.2, 1.55), "inductor 1.8 V": ((1.6, 0.8, 0.8), -7.3, 1.2),
 }
 SMALL = [(s, z) for s in (-4.9, -4.1, -3.4) for z in (-2.0, -1.3, -0.6, 0.1)] + [(s, z) for s in (3.2, 3.9, 4.6, 5.3, 6.0) for z in (0.5, 1.2, 1.9)] + [(6.4, z) for z in (-1.9, -1.2, -0.5)]
-LAMP, DIODE, DIODES = (1.6, 2.5, 0.6), (2.5, 4.8, 0.48), (-3.4, 3.4)  # the lamp body is an assumption, the diode is a VEMD8080
-PADS = ((-7.6, 0.0), (7.6, 0.0))
+# SFH 7016 lamps and VEMD8080 photodiodes, angles around the finger. Each flash has one diode at 30 degrees and one at 60
+LAMP, LAMPS, DIODE, DIODES = (1.85, 1.65, 0.6), (-45, 45), (2.5, 4.8, 0.48), (-15, 15)
+PADS = ((-11.4, 0.0), (11.4, 0.0))
 FEED = 12.0
 
 
@@ -111,8 +112,8 @@ def make(c: Ring):
     parts["chips"] = group(on_board(out, *CHIP[k]) for k in CHIP)
     parts["passives"] = group([on_board(out, *PASSIVE[k]) for k in PASSIVE] + [on_board(out, (0.6, 0.3, 0.3), a, z) for a, z in SMALL])
     parts["antenna"] = on_board(out, (1.6, 0.8, min(0.7, r1 - s.outer - out - 0.05)), FEED, 0)
-    parts["lamp"] = on_board(fa, (LAMP[0], LAMP[1], 0.48), 0, 0, True)
-    parts["diodes"] = group(on_board(fa, DIODE, a, 0, True) for a in DIODES)
+    parts["lamp"] = group(on_board(fa, (LAMP[0], LAMP[1], 0.48), math.radians(a) * fa, 0, True) for a in LAMPS)
+    parts["diodes"] = group(on_board(fa, DIODE, math.radians(a) * fa, 0, True) for a in DIODES)
     return parts
 
 

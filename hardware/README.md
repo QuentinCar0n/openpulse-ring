@@ -1,6 +1,6 @@
 # Hardware
 
-**A concept. No part of it has been built, printed or measured.** All pictures are computer pictures of the model in this folder. Chips are blocks with the sizes of their datasheets. Coils, small parts and the memory have assumed sizes. There is no circuit board layout yet.
+**A concept. No part of it has been built, printed or measured.** All pictures are computer pictures of the model in this folder. Chips are blocks with the sizes of their datasheets. Coils, small parts, the lamp switch and the protection chip have assumed sizes. There is no circuit board layout yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/pictures/turn-dark.webp">
@@ -37,10 +37,10 @@ Left: the thin ring, 6.09 x 2.28 mm. Right: the measuring ring, 8.5 x 3.0 mm, wh
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/pictures/colours-dark.webp">
-  <img alt="Two rings: a green lamp and a red lamp" src="../docs/pictures/colours-light.webp">
+  <img alt="Two rings: one with green lamps, one with red lamps" src="../docs/pictures/colours-light.webp">
 </picture>
 
-Green by day. Red and infrared at night, and infrared is invisible: the ring looks dark most of the night. A shallow groove in the edge shows where the sensors are.
+Green while the hand moves. Infrared and some red while it is still, and infrared is invisible: the ring looks dark most of the night. Two lamps at 45 degrees and two photodiodes at 15 degrees give paths of 30 and 60 degrees on every flash. A shallow groove in the edge shows where the sensors are.
 
 ## Cradle
 

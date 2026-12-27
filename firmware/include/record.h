@@ -15,7 +15,7 @@
 typedef enum { RECORD_INFO = 1, RECORD_PLAN, RECORD_LIGHT, RECORD_MOTION, RECORD_TEMPERATURE, RECORD_EVENT, RECORD_GAP, RECORD_MINUTES } record_type_t;
 typedef enum { RECORD_GAP_LIGHT = 1, RECORD_GAP_MOTION = 2, RECORD_GAP_STORAGE = 3 } record_gap_t;
 
-/* One minute in 16 bytes, for the long memory of the ring: 64 Mbit hold more than 250 days. A field without a value holds RECORD_NOTHING */
+/* One minute in 16 bytes, for the long memory of the ring: 250 days take 6 MB. A field without a value holds RECORD_NOTHING */
 #define RECORD_NOTHING INT32_MIN
 #define RECORD_MINUTES_MAX 120
 enum { RECORD_WORN = 1, RECORD_RESTING = 2, RECORD_CHARGING = 4 }; /* flags */

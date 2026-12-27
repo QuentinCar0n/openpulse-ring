@@ -45,12 +45,12 @@ def page(w, h, t, title, body):
 def days(t):
     rows = [("6.09 x 2.28 mm, thin ring", m.best(10, 6.09, 2.28)), ("7.1 x 2.35 mm", m.best(10, 7.1, 2.35)), ("7.6 x 2.35 mm", m.best(10, 7.6, 2.35)),
             ("8.5 x 3.0 mm, measuring ring", m.best(10, 8.5, 3.0, m.SHELL_A))]
-    return ranges(t, rows, "Days on one charge, all sensors on", "Calculated for US size 10.", "Calculated battery life for four band sizes")
+    return ranges(t, rows, "Days on one charge, rich plan", "Calculated for US size 10.", "Calculated battery life for four band sizes")
 
 
 def sizes(t):
     return ranges(t, [(f"US size {us}", m.best(us, 6.09, 2.28)) for us in range(6, 14)], "The same thin ring for other fingers",
-                  "Calculated days for 6.09 x 2.28 mm, all sensors on.", "Calculated battery life of the thin ring for US sizes 6 to 13", 72)
+                  "Calculated days for 6.09 x 2.28 mm, rich plan.", "Calculated battery life of the thin ring for US sizes 6 to 13", 72)
 
 
 def ranges(t, rows, title, note, alt, step=100):
@@ -62,7 +62,7 @@ def ranges(t, rows, title, note, alt, step=100):
     for d in range(0, 31, 5):
         out += [line(x0 + d * k, top - 40, x0 + d * k, bottom, t["grid"]), text(x0 + d * k, bottom + 32, d, 19, t["soft"])]
     for i, (name, c) in enumerate(rows):
-        y, lo, hi = top + step * i, m.days(c, m.FULL, m.HIGH), m.days(c, m.FULL, m.EXPECTED)
+        y, lo, hi = top + step * i, m.days(c, m.RICH, m.HIGH), m.days(c, m.RICH, m.EXPECTED)
         out += [text(60, y + 4, name, 23, t["ink"], 600, "start"), text(60, y + 33, f"{c.mah:g} mAh", 20, t["soft"], 400, "start"),
                 line(x0 + lo * k, y + 8, x0 + hi * k, y + 8, t["mark"], 6)]
         for v, dx, a in ((lo, -18, "end"), (hi, 18, "start")):
@@ -71,15 +71,12 @@ def ranges(t, rows, title, note, alt, step=100):
 
 
 def power(t):
-    names = {"always on": "Always on: processor, motion, radio", "night": "Night: infrared, 50 Hz", "night: oxygen": "Night: red and infrared", "day": "Day: green, 30 s every 5 min", "sport": "Sport: green, 30 min"}
-    e = [(k, d.uw * h / 24) for k, (d, h) in m.modes(m.FULL, m.EXPECTED).items()]
-    label = lambda k: names["night: oxygen"] if "oxygen" in k else names[k.split(":")[0]]
-    e = sorted(((label(k), v) for k, v in e), key=lambda x: -x[1])
+    e = sorted(((k[0].upper() + k[1:], d.uw * h / 24) for k, (d, h) in m.modes(m.RICH, m.EXPECTED).items()), key=lambda x: -x[1])
     total = sum(v for _, v in e)
     allowed = m.allowed_uw(m.CELLS[3], 12, m.EXPECTED)
     x0, k, top = 520, 5.4, 170
     out = [text(60, 62, f"Where {total:.0f} microwatts go", 32, t["ink"], 600, "start"),
-           text(60, 98, f"Average over a day, all sensors on, expected case, calculated. 12 days in the thin ring allow {allowed:.0f}.", 21, t["soft"], 400, "start")]
+           text(60, 98, f"Average over a day, rich plan, expected case, calculated. 12 days in the thin ring allow {allowed:.0f}.", 21, t["soft"], 400, "start")]
     for i, (n, v) in enumerate(e):
         y = top + 62 * i
         out += [text(60, y + 8, n, 23, t["ink"], 400, "start"), f'<path d="M{x0} {y - 12} h{v * k - 4:.1f} a4 4 0 0 1 4 4 v16 a4 4 0 0 1 -4 4 h{-(v * k - 4):.1f} z" fill="{t["mark"]}"/>',
@@ -138,32 +135,29 @@ def layout(t):
     arc_ = math.degrees(s.board_arc / (fa + 0.1))
     out.append(sector(cx, cy, fa * k, (fa + 0.2) * k, 270, arc_, t["board"]))
     deg = lambda mm: 270 + math.degrees(mm / fa)
-    for mid, w in ((-10.2, 2.5), (-7.3, 1.6), (-1.6, 2.4), (1.5, 1.85), (4.3, 2.0)):  # as in hardware/ring/ring.py
+    for mid, w in ((-10.2, 2.5), (-7.3, 1.6), (-1.6, 2.4), (1.5, 1.85), (4.3, 2.0), (9.0, 3.36)):  # as in hardware/ring/ring.py
         out.append(sector(cx, cy, (fa + 0.24) * k, (fa + 0.75) * k, deg(mid), math.degrees(w / fa), t["chip"]))
-    lamps = [(0, 1.6, t["green"]), (-3.4, 2.5, t["ir"]), (3.4, 2.5, t["ir"])]
-    for mid, w, col in lamps:
-        out.append(sector(cx, cy, (fa - 0.5) * k, fa * k, deg(mid), math.degrees(w / fa), col))
+    for a, w, col in ((-45, 1.85, "green"), (45, 1.85, "green"), (-15, 2.5, "ir"), (15, 2.5, "ir")):
+        out.append(sector(cx, cy, (fa - 0.5) * k, fa * k, 270 + a, math.degrees(w / fa), t[col]))
     vessel = [(cx - 95, cy + 150), (cx + 95, cy + 150)]
     for x, y in vessel:
         out.append(f'<circle cx="{x}" cy="{y}" r="14" fill="{t["blood"]}"/>')
-    lamp_y = cy + (r0 + 0.1) * k
-    for sign in (-1, 1):
-        ex = cx + sign * (r0 + 0.1) * k * math.sin(3.4 / fa)
-        ey = cy + (r0 + 0.1) * k * math.cos(3.4 / fa)
-        for depth in (46, 92):
-            out.append(f'<path d="M{cx + sign * 6} {lamp_y - 8:.1f} C{cx + sign * 12} {lamp_y - depth:.1f} {ex - sign * 4:.1f} {ey - depth:.1f} {ex:.1f} {ey - 8:.1f}" fill="none" stroke="{t["green"]}" stroke-width="2.5"/>')
+    at = lambda a, r: (cx + r * k * math.cos(math.radians(270 + a)), cy - r * k * math.sin(math.radians(270 + a)))
+    for diode, r in ((-15, r0 - 2.6), (15, r0 - 5.2)):  # the left lamp shines
+        (x0, y0), (x1, y1), (x2, y2) = at(-45, r0 - 0.2), at((diode - 45) / 2, r), at(diode, r0 - 0.2)
+        out.append(f'<path d="M{x0:.1f} {y0:.1f} Q{x1:.1f} {y1:.1f} {x2:.1f} {y2:.1f}" fill="none" stroke="{t["green"]}" stroke-width="2.5"/>')
     notes = [("Cell, 4.5 x 1.4 x 31.9 mm, 11.5 mAh", "cell", 200), ("Titanium, 0.30 mm", "metal", 260), ("Clear resin, 0.30 mm and between the parts", "resin", 320), ("Flexible board, 28 mm of arc", "board", 380), ("Chips", "chip", 440),
-             ("Lamp: green, red, infrared", "green", 500), ("Two photodiodes", "ir", 560), ("Arteries on both sides of the finger", "blood", 620)]
+             ("Two lamps: green, red, infrared", "green", 500), ("Two photodiodes", "ir", 560), ("Arteries on both sides of the finger", "blood", 620)]
     for name, col, y in notes:
         out += [rect(830, y - 17, 24, 24, t[col], 5), text(872, y + 3, name, 23, t["ink"], 400, "start")]
-    out += [text(830, 700, "Blood takes light away at every beat. The", 21, t["soft"], 400, "start"), text(830, 730, "photodiodes see what is left. Finger drawn", 21, t["soft"], 400, "start"), text(830, 760, "as a simple sketch, light paths too.", 21, t["soft"], 400, "start")]
+    out += [text(830, 700, "Left lamp on: one diode at 30 degrees, one", 21, t["soft"], 400, "start"), text(830, 730, "at 60. Then the right lamp. Finger and", 21, t["soft"], 400, "start"), text(830, 760, "light paths are a simple sketch.", 21, t["soft"], 400, "start")]
     return page(1360, 840, t, "The thin ring seen along the finger, with battery, board and light paths", out)
 
 
 def plan(t):
-    """One day of the plan with all sensors"""
-    p, x0, k = m.FULL, 230, 53.0
-    out = [text(60, 62, "One day of the measuring plan", 32, t["ink"], 600, "start"), text(60, 98, "All sensors on. Example day with 8 hours of sleep and 30 minutes of sport.", 21, t["soft"], 400, "start")]
+    """One day of the rich plan"""
+    p, x0, k = m.RICH, 230, 53.0
+    out = [text(60, 62, "One day of the measuring plan", 32, t["ink"], 600, "start"), text(60, 98, "Rich plan. Example day: 8 hours of sleep, 6 hours awake with a still hand, 30 minutes of sport.", 21, t["soft"], 400, "start")]
     x = lambda h: x0 + h * k  # 0 = 22:00
     rows = [("Infrared", 165), ("Red, infrared", 235), ("Green", 305), ("Movement", 375), ("Temperature", 445)]
     for h in range(0, 25, 3):
@@ -171,21 +165,19 @@ def plan(t):
     for n, y in rows:
         out.append(text(60, y + 8, n, 22, t["ink"], 400, "start"))
     night, sport = (0.5, 8.5), (19.0, 19.5)
-    every = 10  # minutes between looks at red and infrared, as in firmware/src/duty.c
-    n = int((night[1] - night[0]) * 60 / every)
-    for i in range(n):
-        a = night[0] + i * every / 60
-        w = every * p.spo2_part / 60
-        out += [rect(x(a), 223, max(w * k, 2), 24, t["red"]), rect(x(a + w), 153, (every / 60 - w) * k - 1, 24, t["ir"])]
-    h = night[1]
-    while h < 24 + night[0]:
-        g = h % 24
-        if not sport[0] <= g < sport[1]:
+    still = [night, (11.0, 13.0), (15.0, 17.0), (20.5, 22.5)]  # an example
+    every, step = 10, p.day_every_min / 60  # minutes between looks at red, as in firmware/src/duty.c
+    for a0, a1 in still:
+        for i in range(round((a1 - a0) * 60 / every)):
+            a, w = a0 + i * every / 60, every * p.oxygen_part / 60
+            out += [rect(x(a), 223, max(w * k, 2), 24, t["red"]), rect(x(a), 153, every / 60 * k - 1, 24, t["ir"])]
+    for i in range(round(24 / step)):
+        g = i * step
+        if not any(a <= g < b for a, b in still + [sport]):
             out.append(rect(x(g), 293, 1.6, 24, t["green"]))
-        h += p.day_every_min / 60
     out += [rect(x(sport[0]), 289, (sport[1] - sport[0]) * k, 32, t["green"], 4), text(x(19.25), 276, "Sport", 19, t["ink"], 600), text(x(4.5), 142, "Sleep", 19, t["ink"], 600),
-            rect(x(0), 363, 24 * k, 24, t["metal"], 4), text(x(12), 381, "all the time, 50 Hz", 18, "#15191a" if t is THEMES["light"] else "#0d1011", 600),
-            "".join(f'<circle cx="{x(i / 4):.1f}" cy="445" r="2.5" fill="{t["soft"]}"/>' for i in range(97)), text(x(24), 480, "once a minute, every 15th dot shown", 18, t["soft"], 400, "end")]
+            rect(x(0), 363, 24 * k, 24, t["metal"], 4), text(x(12), 381, "measured all the time, kept while moving", 18, "#15191a" if t is THEMES["light"] else "#0d1011", 600),
+            "".join(f'<circle cx="{x(i / 4):.1f}" cy="445" r="2.5" fill="{t["soft"]}"/>' for i in range(97)), text(x(24), 480, "four times a minute, every 60th dot shown", 18, t["soft"], 400, "end")]
     return page(1560, 545, t, "When each sensor works during one day", out)
 
 
@@ -226,8 +218,8 @@ def signals(t):
 
 
 BLOCKS = {
-    "leds": (70, 90, 260, 110, "Lamp and diodes", "SFH 7016, 2 x VEMD8080"), "afe": (430, 90, 260, 110, "Light sensor chip", "MAX86141"), "imu": (430, 250, 260, 110, "Motion", "LIS2DUX12"),
-    "temp": (430, 410, 260, 110, "Skin temperature", "TMP119"), "mcu": (840, 90, 290, 430, "Processor and radio", "nRF54L15"), "mem": (1270, 90, 230, 110, "Memory", "64 Mbit"), "phone": (1270, 410, 230, 110, "Phone", "Bluetooth LE"),
+    "leds": (70, 90, 260, 110, "2 lamps, 2 diodes", "SFH 7016, VEMD8080"), "afe": (430, 90, 260, 110, "Light sensor chip", "MAX86141"), "imu": (430, 250, 260, 110, "Motion", "LIS2DUX12"),
+    "temp": (430, 410, 260, 110, "Skin temperature", "TMP119"), "mcu": (840, 90, 290, 430, "Processor and radio", "nRF54L15"), "mem": (1270, 90, 230, 110, "Memory", "256 Mbit"), "phone": (1270, 410, 230, 110, "Phone", "Bluetooth LE"),
     "pads": (70, 640, 230, 110, "Two gold pads", "Cradle"), "chg": (390, 640, 230, 110, "Charger", "BQ25180"), "bat": (710, 640, 230, 110, "Curved cell", "11.5 or 27 mAh"), "v18": (1030, 640, 210, 110, "1.8 V", "TPS62840"), "v33": (1290, 640, 210, 110, "3.3 V for light", "TPS63900"),
 }
 

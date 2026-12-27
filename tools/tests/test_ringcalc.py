@@ -59,11 +59,11 @@ class Energy(unittest.TestCase):
 class SameEverywhere(unittest.TestCase):
     def test_plans_in_the_firmware(self):
         text = (ROOT / "firmware/src/duty.c").read_text()
-        for name, p in (("full", m.FULL), ("normal", m.NORMAL), ("saver", m.SAVER)):
+        for name, p in (("rich", m.RICH), ("normal", m.NORMAL), ("saver", m.SAVER)):
             day_every, day, rest_every, rest, oxygen_every, oxygen, _ = map(int, re.search(rf"duty_{name} = {{(.*?)}}", text).group(1).split(","))
             self.assertEqual((day_every / 60, day), (p.day_every_min, p.day_window_s), name)
-            self.assertAlmostEqual(rest / rest_every, p.night_part, msg=name)
-            self.assertAlmostEqual(oxygen / oxygen_every, p.spo2_part, msg=name)
+            self.assertAlmostEqual(rest / rest_every, p.rest_part, msg=name)
+            self.assertAlmostEqual(oxygen / oxygen_every, p.oxygen_part, msg=name)
 
     def test_document(self):
         out = io.StringIO()

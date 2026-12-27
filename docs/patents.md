@@ -47,6 +47,6 @@ US 11,188,124 was also reviewed (IPR2025-00147). A final decision exists. We hav
 
 ## What this list does not cover
 
-We did not search for patents of Samsung, RingConn, Movano, Circular, battery makers or antenna makers. We did not check legal status at the patent offices. A search by a professional is needed.
+We did not search for patents of Samsung, RingConn, Movano, Circular, battery makers or antenna makers. We did not search for patents on the arrangement of lamps and photodiodes, such as our two lamps with paths of 30 and 60 degrees. We did not check legal status at the patent offices. A search by a professional is needed.
 
 Sources for the disputes: TechCrunch, 22 October and 9 December 2026; [Android Central](https://www.androidcentral.com/wearables/ultrahuman/ultrahuman-loses-delhi-high-court-dismissal-oura-lawsuit) and [Inc42](https://inc42.com/?p=530181) on the case in Delhi; a copy of the customs decision on customsmobile.com. The pages of the trade commission and of customs refuse automatic reading, so we did not read the originals.

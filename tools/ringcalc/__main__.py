@@ -23,15 +23,15 @@ def main():
         c, x = m.best(us, 6.09, 2.28), m.made_to_measure(us)
         f = lambda cell, d: f"{ua(m.allowed_uw(cell, d, m.EXPECTED), cell):.0f}"
         row(us, f"{s.arc_left(us, 1.4):.1f}", c.name if c else "none", c.mah if c else 0, *((f(c, 12), f(c, 15)) if c else ("", "")), f"{x.mah:.1f}", f(x, 12), f(x, 15))
-    print("\n### Power by mode, 'all sensors'\n")
-    head("Mode", "Hours a day", "While running, uW, expected", "high", "Day average, uW, expected", "high")
-    e, h = m.modes(m.FULL, m.EXPECTED), m.modes(m.FULL, m.HIGH)
+    print("\n### Power by use, plan 'rich'\n")
+    head("Use", "Hours a day", "While running, uW, expected", "high", "Day average, uW, expected", "high")
+    e, h = m.modes(m.RICH, m.EXPECTED), m.modes(m.RICH, m.HIGH)
     for k in e:
         (d, t), (g, _) = e[k], h[k]
         row(k, f"{t:.2f}", f"{d.uw:.0f}", f"{g.uw:.0f}", f"{d.uw * t / 24:.1f}", f"{g.uw * t / 24:.1f}")
     print("\n### What 'always on' is made of, uW\n")
     head("Part", "Expected", "High", "Kind")
-    for d, g in zip(m.base(m.EXPECTED, 6.5), m.base(m.HIGH, 6.5)):
+    for d, g in zip(m.base(m.EXPECTED), m.base(m.HIGH)):
         row(d.name, f"{d.uw:.1f}", f"{g.uw:.1f}", d.kind)
     ref = m.CELLS[3]
     print(f"\n### Average and battery life with {ref.name}, {ref.mah} mAh\n")
@@ -55,6 +55,7 @@ def main():
     for us in range(6, 14):
         c = m.best(us, 8.5, 3.0, m.SHELL_A)
         row(us, c.name, c.mah, *(f"{m.days(c, p, m.EXPECTED):.1f} / {m.days(c, p, m.HIGH):.1f}" for p in m.PROFILES))
+    print(f"\nRaw data of the plan 'rich': {m.raw_mb(m.RICH):.1f} MB a day, so {32 / m.raw_mb(m.RICH):.1f} days in 32 MB.")
     print(f"\nBoard arc from the part list: {m.board_arc():.1f} mm at 5.0 mm width, {m.board_arc(width=7.0):.1f} mm at 7.0 mm; {s.board_arc:.0f} mm is reserved.")
 
 

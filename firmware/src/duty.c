@@ -3,7 +3,7 @@
 
 enum { CHECK_EVERY = 60, WAKE_AFTER = 60, LOW = 15, EMPTY = 5 };
 
-const duty_plan_t duty_full = {300, 30, 60, 60, 600, 60, 600};
+const duty_plan_t duty_rich = {300, 30, 60, 60, 600, 90, 600};
 const duty_plan_t duty_normal = {300, 30, 60, 60, 1200, 60, 600};
 const duty_plan_t duty_saver = {900, 30, 600, 300, 600, 0, 600}; /* five minutes on, five off */
 

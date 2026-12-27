@@ -8,7 +8,7 @@ typedef enum {
     DUTY_DARK,       /* no light */
     DUTY_WEAR_CHECK, /* a short look: is there a finger? */
     DUTY_DAY,        /* green */
-    DUTY_REST,       /* infrared, for the time between beats */
+    DUTY_REST,       /* infrared, for the time between beats. By day too, when the hand is still */
     DUTY_OXYGEN,     /* red and infrared, raw data */
     DUTY_SPORT       /* green without a break */
 } duty_mode_t;
@@ -20,7 +20,7 @@ typedef struct {
     uint16_t rest_after_s;                    /* so long without movement means rest */
 } duty_plan_t;
 
-extern const duty_plan_t duty_full, duty_normal, duty_saver;
+extern const duty_plan_t duty_rich, duty_normal, duty_saver;
 
 typedef struct {
     bool worn;       /* from the last light seen. While false, only short looks happen */

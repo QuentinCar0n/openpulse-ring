@@ -28,12 +28,12 @@ This takes two rings:
 | Purpose | Measure real currents and real signals on a finger | The final target |
 | Band | 8.5 x 3.0 mm | 6.09 x 2.28 mm |
 | Cell | Grepow GRP1607030, 27 mAh (size 6: GRP1606027, 21 mAh) | Grepow GRP140432, 11.5 mAh (smaller in sizes 6 and 7) |
-| Battery life, all sensors, calculated | 25 days, 13 in the high case | **10 days, 5 in the high case** |
-| Battery life, normal plan, calculated | 32 days, 17 in the high case | 13 days, 7 in the high case |
+| Battery life, rich plan, calculated | 26 days, 14 in the high case | **10 days, 6 in the high case** |
+| Battery life, normal plan, calculated | 29 days, 17 in the high case | 12 days, 7 in the high case |
 | Housing | Printed or machined, can be opened | Titanium outside, clear resin inside |
 | Can be built today? | Yes, if the supplier sells single cells | Not before ring A has given its numbers |
 
-**Ring B does not reach its battery target with all sensors on.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. All sensors need 40 to 69 uA by calculation. The full sum is in [battery](battery.md).
+**Ring B does not reach its battery target with the rich plan, which is the default.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. The rich plan needs 39 to 63 uA by calculation. The full sum is in [battery](battery.md).
 
 ### What will not equal a finished product
 
@@ -53,11 +53,12 @@ What can be better: open raw data, a plan that everyone can read and change, and
 | ID | Requirement | Ring A | Ring B |
 |---|---|---|---|
 | R1 | Band, width x thickness, without the sensor dome | 8.5 x 3.0 mm | 6.09 x 2.28 mm |
-| R2 | Average current from the cell, all sensors | measured, whatever it is | 34 uA or less |
+| R2 | Average current from the cell, rich plan | measured, whatever it is | 34 uA or less |
 | R3 | Night heart rate against a chest strap, mean absolute error | 2 bpm or less | the same |
 | R4 | Night RMSSD against a chest strap, median error per 5 minutes | 10 % or less | the same |
 | R5 | Skin temperature, change from night to night | 0.1 °C | the same |
 | R6 | Memory for minute summaries | 250 days | 250 days |
+| R6b | Memory for raw data, rich plan | 4 days | 4 days |
 | R7 | Skin side, at the highest setting and in a warm room | 41 °C or less | the same |
 | R8 | Water | none | hand washing first |
 | R9 | Light | dark after any software crash | the same |
@@ -78,21 +79,24 @@ Stock and price are snapshots from 27 December 2026, for one piece. LCSC values 
 |---|---|---|---|---|
 | Processor and Bluetooth | nRF54L15-CAAA, 0.3 mm pitch | 2.4 x 2.2 | about 3 uA asleep with 256 KB memory | DigiKey, 2,146 to 3,515 depending on region, about 3.4 EUR |
 | Light sensor chip | MAX86141, 0.4 mm pitch | 2.05 x 1.85 | 11 uA at 25 Hz, 23 uA at 50 Hz, without LED | LCSC 92, 3.75 USD |
-| LEDs, green, red, infrared | ams OSRAM SFH 7016 | see datasheet | set by firmware | Listed by DigiKey, price not read. LCSC has only a copy with a similar name |
+| LEDs, green, red, infrared, two | ams OSRAM SFH 7016 | 1.85 x 1.65 x 0.6 | set by firmware | Listed by DigiKey, price not read. LCSC has only a copy with a similar name |
 | Photodiodes, two | VEMD8080 | 4.8 x 2.5 x 0.48 | none | LCSC 2,454, 0.97 USD |
-| Motion | LIS2DUX12 | 2 x 2 x 0.74 | 6.5 uA at 50 Hz, 3 uA at 25 Hz | LCSC 5,000, 4.47 USD |
+| Switch between the two lamps | not chosen | 1.2 x 0.8, assumption | not in the calculation | |
+| Motion | LIS2DUX12 | 2 x 2 x 0.74 | 6.5 uA at 50 Hz. 3 uA only at 1.6 Hz | LCSC 5,000, 4.47 USD |
 | Skin temperature | TMP119 | 0.95 x 1.49 | 0.15 uA asleep | LCSC 222, 3.46 USD. The TMP117 also works: 1,335, 2.56 USD |
 | Charger, power path | BQ25180 | 1.6 x 1.1 | 3 uA from the cell | LCSC 6,632, 1.87 USD |
 | 1.8 V supply | TPS62840 | 0.97 x 1.47 | 60 nA | LCSC 2,362, 1.14 USD |
 | 3.3 V for the LEDs | TPS63900 | 2.5 x 2.5 x 0.8 | 75 nA | LCSC 3,603, 0.99 USD |
-| Memory, 64 Mbit | W25Q64JW in WLCSP | about 5 mm2, assumption | asleep almost all day | LCSC 3,269, 2.19 USD |
+| Battery protection | not chosen | 1.5 x 1.5, assumption | 4 uA, assumption. 1 uA or less would add almost a day | |
+| Memory, 256 Mbit | AT25SL2561C in WLCSP | 3.36 x 3.79 x 0.52 | 0.6 uA asleep, 3.2 mA while writing | DigiKey: none in stock, 12 weeks, about 5 USD, according to a search result. Plan B: 128 Mbit, 2.6 days of raw data |
 
-The chips with a price above come to about 24 USD per ring, including two photodiodes. LEDs, small parts, board, cell and shell are not in this sum.
+The chips with a price above come to about 27 USD per ring, including two photodiodes. LEDs, small parts, board, cell and shell are not in this sum.
 
 Why these and not others:
 
 - **Sensor chip:** the MAX86174A draws a little less, but its public datasheet is short. The AFE4432 shows its registers only under a confidentiality agreement. An open project cannot use either well. The MAX86141 already has a tested driver.
 - **Motion:** a chip with a gyroscope (LSM6DSV16X) needs 17 uA for the accelerometer alone. That is half of the whole budget.
+- **Memory:** the rich plan makes about 6 MB of raw data a day. The first choice, 64 Mbit, held little more than one day.
 - **No Nordic power chip:** the nPM1300 would replace three parts, but LCSC had 21 pieces.
 
 ## 4. The stack, in millimetres
@@ -126,9 +130,15 @@ The thin ring has **0.03 to 0.07 mm** left. A sheet of paper is thicker than tha
   <img alt="The thin ring seen along the finger: battery on top, sensors and board below" src="pictures/layout-light.svg">
 </picture>
 
+### Where the light goes
+
+Two lamps stand at 45 degrees to each side of the middle, two photodiodes at 15 degrees. So every flash has one photodiode at 30 degrees and one at 60. The MAX86141 reads both at once. Earlier versions had one lamp in the middle with photodiodes at about 19 degrees. That is far from the best angles we found published: a [study on 10 people](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12567997/) found the best signal at 30 degrees in green and at 60 degrees in red and infrared. Two makers of rings paid for that study. The gold contacts moved outwards to make room.
+
+The new layout fits in the CAD model, with the larger memory. The switch between the lamps is a block of assumed size, not a chosen part.
+
 ### By ring size, ring B
 
-Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of arc: 27.4 mm calculated from the part list at 45 % filling, which is dense for a flexible board.
+Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of arc: 27.7 mm calculated from the part list at 52 % filling. That is very dense for a flexible board, and only a real layout can prove it. If the board needs 3 mm more, sizes 6 to 8 take a smaller cell.
 
 | US size | Bore, mm | Arc left for the cell, mm | Listed cell | mAh |
 |---|---|---|---|---|
@@ -143,7 +153,7 @@ Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/sizes-dark.svg">
-  <img alt="Calculated days of the thin ring: size 6 4 to 8, size 7 5 to 9, sizes 8 to 13 5 to 10" src="pictures/sizes-light.svg">
+  <img alt="Calculated days of the thin ring: size 6 5 to 8, size 7 5 to 9, sizes 8 to 13 6 to 10" src="pictures/sizes-light.svg">
 </picture>
 
 A cell made for size 10 could hold about 15 mAh. That is a straight line through four listed cells. Nobody sells it.
@@ -162,29 +172,34 @@ If the answer to 1 is no, ring A starts with a small round-corner cell in a thic
 
 ## 6. Energy
 
-The model, all inputs and every table are in [battery](battery.md). In short, for the plan with all sensors:
+The model, all inputs and every table are in [battery](battery.md). In short, for the rich plan:
 
 | Part | Day average, expected | High case |
 |---|---|---|
-| Always on: processor, charger, motion, radio | 54 uW | 73 uW |
-| Night, infrared at 50 Hz | 53 uW | 102 uW |
-| Half an hour of sport | 21 uW | 42 uW |
-| Green light by day, 30 s every 5 min | 9 uW | 17 uW |
-| Red and infrared, 48 min a night | 7 uW | 14 uW |
+| Always on: processor, charger, protection, motion, radio | 71 uW | 90 uW |
+| Hand still, infrared, 11.9 h | 30 uW | 56 uW |
+| Hand still, red and infrared, 2.1 h | 17 uW | 33 uW |
+| Half an hour of sport | 10 uW | 21 uW |
+| Keeping raw data | 9 uW | 18 uW |
+| Moving, green, 30 s every 5 min | 5 uW | 11 uW |
 
 **Check against the real world:** Oura publishes 6 to 9 days, and two teardowns report 10.2 and 10.5 mAh. That makes 49 to 73 uA. A finished product by experts is therefore closer to our high case than to our expected case.
 
 Three ways to 12 days in ring B, best first:
 
-1. **Night at 25 Hz.** It saves almost a fifth of the total. In our simulation the beat-to-beat error grows from 0.5 to 0.7 ms (root mean square, artificial pulse with 3 % noise). If real fingers agree, 50 Hz is not needed.
+1. **Less current while asleep.** Half of the total is always on. A protection chip at 1 uA instead of 4 adds almost a day.
 2. **Less LED current.** The model assumes 5 mA infrared and 10 mA green. Only a finger can tell what is enough.
-3. **A wider band.** At 7.6 x 2.35 mm a listed cell of 21 mAh gives 20 days, 10 in the high case. Width buys far more than thickness.
+3. **A wider band.** At 7.6 x 2.35 mm a listed cell of 21 mAh gives 20 days, 11 in the high case. Width buys far more than thickness.
 
-Raw recording, for research, is not in these numbers. Sending raw light and motion needs much more radio time.
+Light runs at 25 Hz. In our simulation the beat-to-beat error grows from 0.5 to 0.7 ms against 50 Hz (root mean square, artificial pulse with 3 % noise). Real fingers must confirm it.
+
+The numbers include keeping raw data and sending it on the charger. Sending it from the cell every day would cost about one day.
 
 ## 7. Memory
 
-One minute takes 16 bytes: heart rate, confidence, RMSSD, temperature, red-infrared ratio, movement, battery and flags. In frames of one hour, 250 days take 5.9 MB of the 8 MB. See the [recording format](record-format.md). Raw data of a night does not fit for 250 days and is overwritten first.
+One minute takes 16 bytes: heart rate, confidence, RMSSD, temperature, red-infrared ratio, movement, battery and flags. In frames of one hour, 250 days take 5.9 MB of the 32 MB. See the [recording format](record-format.md).
+
+The rest is for raw data: about 6 MB a day in the rich plan, so 4 to 5 days. Raw data leaves on the charger, and the oldest is overwritten first. The calculation needs packed data, and **the packing is not written yet**.
 
 ## 8. Antenna
 
@@ -296,10 +311,11 @@ If step 6 shows 60 uA or more, ring B becomes a choice: 5 to 6 days at 6.09 mm, 
 |---|---|---|
 | The cell is not sold in small numbers | No ring A in this shape | Ask first, section 5 |
 | Patents | No manufacture or sale in some countries | Lawyer, step 4 |
-| Expected power is too optimistic | 5 days instead of 10 | Step 3 and 6 |
+| Expected power is too optimistic | 6 days instead of 10 | Step 3 and 6 |
 | Processor sleeps with more current than the datasheet says. Nordic lists a fault of this kind | Battery life | Apply the workaround, measure |
 | 0.3 mm pitch on a bent flexible board | Broken joints | Stiffener under each chip, bend only between them |
 | MAX86141 stock is low | No boards | Buy with the first order, or use the MAX86140 with one input |
+| The 256 Mbit memory cannot be bought | 1 to 3 days of raw data instead of 5 | Ask early, plan B in section 3 |
 | Photodiodes 4.8 mm long on a curved surface | Air gap, weak signal | Try smaller diodes in step 3 |
 | Ring turns on the finger | Lost signal | Compare palm side and back in step 7 |
 
@@ -312,6 +328,7 @@ Targets, open projects and press sources are in [research](research.md). Datashe
 - LIS2DUX12, DS14071 rev 9: <https://www.st.com/en/mems-and-sensors/lis2dux12.html>
 - TMP119, SNIS236: <https://www.ti.com/lit/ds/symlink/tmp119.pdf>
 - BQ25180: <https://www.ti.com/lit/ds/symlink/bq25180.pdf>
+- AT25SL2561C, R10DS0427EU0200: <https://www.renesas.com/en/products/at25sl2561c>
 - TPS62840: <https://www.ti.com/lit/ds/symlink/tps62840.pdf>
 - TPS63900: <https://www.ti.com/lit/ds/symlink/tps63900.pdf>
 - Cells: <https://www.grepow.com/wearables/smart-ring.html> and <https://grepow.com/shaped-battery/curved-battery.html>

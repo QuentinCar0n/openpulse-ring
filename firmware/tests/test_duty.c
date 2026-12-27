@@ -16,7 +16,7 @@ int main(void) {
     const duty_input_t worn = {.worn = true, .battery = 80};
     /* hours a day as in tools/ringcalc: day 15.5 h, sport 0.5 h, night 8 h with a turn every 9 minutes */
     static const struct { const duty_plan_t *p; long day, rest, oxygen; } want[] = {
-        {&duty_full, 186 * 30, 25920, 2880}, {&duty_normal, 186 * 30, 27360, 1440}, {&duty_saver, 62 * 30, 14400, 0}};
+        {&duty_rich, 186 * 30, 24480, 4320}, {&duty_normal, 186 * 30, 27360, 1440}, {&duty_saver, 62 * 30, 14400, 0}};
     for (int k = 0; k < 3; k++) {
         CHECK(duty_init(&d, want[k].p), "init");
         duty_input_t sport = worn;
@@ -35,19 +35,19 @@ int main(void) {
     }
     /* dark means dark */
     for (int k = 0; k < 2; k++) {
-        duty_init(&d, &duty_full);
+        duty_init(&d, &duty_rich);
         duty_input_t i = {.worn = true, .sport = true, .charging = k == 0, .battery = k == 0 ? 80 : 5};
         count(5000, i, 7);
         CHECK(!lit(), k ? "empty battery" : "on the charger");
     }
     /* low battery: the saving plan takes over by itself */
-    duty_init(&d, &duty_full);
+    duty_init(&d, &duty_rich);
     duty_input_t low = worn;
     low.battery = 15;
     count(9000, low, 5);
     CHECK(in[DUTY_DAY] == 300, "low battery: %ld", in[DUTY_DAY]);
     /* on a table: dark for ever. In a pocket: one look a minute at most */
-    duty_init(&d, &duty_full);
+    duty_init(&d, &duty_rich);
     duty_input_t off = {.battery = 80, .sport = true};
     count(100000, off, 0);
     CHECK(!lit(), "on a table");
@@ -56,12 +56,12 @@ int main(void) {
     count(5000, off, 0);
     CHECK(lit() <= 1, "back on the table: %ld", lit());
     /* wrong plans */
-    duty_plan_t p = duty_full;
+    duty_plan_t p = duty_rich;
     p.day_every_s = 20;
     CHECK(!duty_init(&d, &p), "window longer than period");
-    p = duty_full, p.rest_window_s = 61;
+    p = duty_rich, p.rest_window_s = 61;
     CHECK(!duty_init(&d, &p), "rest window");
-    p = duty_full, p.oxygen_window_s = 601;
+    p = duty_rich, p.oxygen_window_s = 601;
     CHECK(!duty_init(&d, &p), "oxygen window");
     p = duty_saver, p.oxygen_every_s = 0;
     CHECK(!duty_init(&d, &p), "period 0");

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Battery calculation corrected.** The protection chip was missing, the motion chip was counted too low in the saving plan, and infrared by day was missing
+- New default plan, `duty_rich`, in place of `duty_full`: more light while the hand is still, and raw data is kept. 10 days in the thin ring, 6 in the high case, calculated. The packing of raw data is not written yet
+- Two lamps at 45 degrees and photodiodes at 15 degrees, for light paths of 30 and 60 degrees. Before: one lamp, 19 degrees
+- Memory of 256 Mbit instead of 64
 - Model of both rings and the cradle in CadQuery, with a check that every part fits. STEP files
 - The model found a mistake: two parts hit the titanium of the thin ring. It now has a pocket, see the specification
 - Computer pictures, two animations and eight diagrams, for light and dark pages

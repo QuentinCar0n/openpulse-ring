@@ -27,7 +27,7 @@ Error of RMSSD over 40 artificial minutes with different heart rates:
 | 50 | 0.12 / 0.52 ms | 0.46 / 1.07 ms |
 | 100 | 0.08 / 0.48 ms | 1.20 / 2.37 ms |
 
-100 Hz is worse with noise because the beat finder smooths over fewer milliseconds there. The interesting line is the first: 25 Hz may be enough, and it would save almost a fifth of the battery. Real fingers must confirm it.
+100 Hz is worse with noise because the beat finder smooths over fewer milliseconds there. The interesting line is the first: 25 Hz may be enough, and the battery calculation counts on it. Real fingers must confirm it.
 
 ## Planted faults
 
