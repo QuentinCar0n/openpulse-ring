@@ -1,0 +1,79 @@
+# Porting to your board
+
+Add `firmware/include` to the include path and compile `firmware/src/*.c`. You need C11, `sqrtf`, `fabsf` and `qsort`.
+
+## 1. Give the drivers a bus
+
+```c
+static int spi(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n) {
+    /* pull the chip select of ctx low, exchange n bytes, release it */
+    return ok ? 0 : -1;
+}
+static int i2c(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_n, uint8_t *rx, size_t rx_n) {
+    /* write tx, then read rx after a repeated start when rx_n is not 0 */
+    return ok ? 0 : -1;
+}
+static void sleep_ms(void *ctx, int ms) { /* at least ms */ }
+```
+
+SPI mode 0, most significant bit first. The longest SPI transfer is 386 bytes.
+
+| | MAX86141 | LIS2DUX12 |
+|---|---|---|
+| Interrupt pin | INTB, active low | INT1, active high |
+
+## 2. Start
+
+```c
+static max86141_t light;
+light.chip[0].bus = (spi_bus_t){spi, sleep_ms, &cs_light};
+max86141_init(&light, 1);
+
+static lis2dux12_t motion;
+motion.bus = (spi_bus_t){spi, sleep_ms, &cs_motion};
+lis2dux12_init(&motion);
+lis2dux12_start(&motion, LIS2DUX12_50HZ, LIS2DUX12_8G);
+
+static tmp119_t skin = {.bus = {i2c, sleep_ms, NULL}, .addr = 0x48};
+tmp119_init(&skin);
+```
+
+Choose `max_ma` of the light plan for **your** LEDs. See [safety](safety.md).
+
+## 3. Once a second
+
+```c
+duty_mode_t mode = duty_second(&duty, &input);
+/* when it changed: stop the light, judge the window, start the new light plan */
+```
+
+## 4. On every interrupt
+
+In the interrupt: store the time, wake a thread. In the thread:
+
+```c
+clockfit_add(&clock, max86141_irq_round(&light), irq_time_us);  /* before poll */
+int e = max86141_poll(&light);
+if (e == MAX86141_LOST) { /* write a gap frame, call clockfit_init() again */ }
+while (max86141_take(&light, &round) == MAX86141_OK) { /* use it */ }
+max86141_agc(&light);
+```
+
+The motion driver works the same way. Use the time of the **interrupt**, not the time of the read. Also poll the light from a timer every two times `max86141_poll_ms()`: if a chip loses power, no interrupt will ever come. Do not poll more often, or the buffer never fills up to the interrupt and the clocks are never compared.
+
+## Return values
+
+| Value | Meaning | What to do |
+|---|---|---|
+| `OK` | Done | |
+| `NONE` | Nothing to take, or not running | Wait |
+| `LOST` | Samples are missing, recording runs again | Write a gap, reset the clock fit |
+| `BUS` | Transfer failed or a setting did not stick | Try again. If it stays, call `init` and `start` |
+| `WRONG_CHIP` | Unknown part number, or it does not wake up | Check wiring and part |
+| `BAD_PLAN` | Setting outside the limits | Fix the plan |
+
+A driver is not safe to call from two threads at once.
+
+## Memory
+
+Each structure holds its own buffers, so do not put them on a small stack. `make arm` prints code size. One minute of light at 50 Hz as `float` takes 12 KB. `pulse_read()` needs about 2.5 KB of stack.
