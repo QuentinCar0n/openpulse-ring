@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openpulse-ring-tools"
+version = "0.1.0"
+description = "Reads recordings of the OpenPulse Ring"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+
+[project.scripts]
+openpulse-ring = "openpulse_ring.__main__:main"
+ringcalc = "ringcalc.__main__:main"
+
+[tool.setuptools]
+packages = ["openpulse_ring", "ringcalc"]
