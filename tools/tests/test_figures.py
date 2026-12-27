@@ -1,10 +1,13 @@
 import pathlib
+import re
 import sys
 import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import figures  # noqa: E402
+
+NUMBER = r"(?<![#\w.])(-?\d+(?:\.\d+)?)"
 
 
 class Figures(unittest.TestCase):
@@ -14,7 +17,11 @@ class Figures(unittest.TestCase):
                 continue
             for mode, theme in figures.THEMES.items():
                 file = figures.OUT / f"{name}-{mode}.svg"
-                self.assertEqual(file.read_text(), draw(theme), f"{file.name}: run python3 tools/figures.py")
+                a, b = (re.split(NUMBER, x) for x in (file.read_text(), draw(theme)))
+                hint = f"{file.name}: run python3 tools/figures.py"
+                self.assertEqual(a[::2], b[::2], hint)
+                for x, y in zip(a[1::2], b[1::2]):  # systems round the last digit differently
+                    self.assertAlmostEqual(float(x), float(y), delta=0.11, msg=hint)
 
     def test_valid(self):
         files = sorted(figures.OUT.glob("*.svg"))
