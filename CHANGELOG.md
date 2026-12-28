@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Driver for the memory chip** AT25SL2561C, 32 MB. Every write is read back, and the chip sleeps between two jobs
+- **`store`** keeps frames in a circle of blocks. A power cut costs the frame that is being written, never an older one. Worn blocks are left out
+- **`send`** gives the memory to a phone, which asks from where it stopped. Raw data only on the charger, nothing without a secure connection. `phone.py` is the other side
+- Memory counted from the real layout: 3.9 days of raw data next to 250 days of minutes. Before: 3.7 days, estimated
+- The simulated ring writes into a simulated memory chip and sends to a simulated phone
+- `openpulse_ring csv` leaves out light whose plan was overwritten, instead of stopping
 - **Packed raw data**, frame types 9 and 10. Every value comes back exactly. On artificial signals infrared at rest takes 9.5 bits a value instead of 24
 - The simulated ring runs at 25 Hz like the rich plan, writes packed frames, and leaves out motion while nothing moves
 - **The light driver asks for just enough light.** Before, it filled 35 to 75 % of the scale. Now it keeps the noise of the chip at a chosen part of the pulse, from the curve in the datasheet: `max86141_need()`, `max86141_flash()`, `max86141_aim()`, and `beats_share()` for the size of the pulse. Plans need `flash` and `light_na` now

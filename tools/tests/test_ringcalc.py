@@ -88,6 +88,13 @@ class SameEverywhere(unittest.TestCase):
         self.assertEqual(numbers(re.search(r"allowed_noise\[3\] = ({.*?});", sim).group(1)), [m.NOISE[k] for k in ("green", "red", "ir")])
         self.assertEqual(numbers(re.search(r"pulse_size\[3\] = ({.*?});", sim).group(1)), [m.FINGER.green, m.FINGER.red, m.FINGER.ir])
 
+    def test_memory_in_the_firmware(self):
+        sim, chip = (ROOT / "firmware/examples/sim_ring.c").read_text(), (ROOT / "firmware/include/at25sl.h").read_text()
+        self.assertEqual(re.search(r"BLOCKS_MINUTES = (\d+), BLOCKS_RAW = (\d+) - BLOCKS_MINUTES", sim).groups(), (str(m.BLOCKS_MINUTES), str(m.BLOCKS)))
+        self.assertIn(f"AT25SL_BLOCK {m.BLOCK}u", chip)
+        self.assertEqual(int(re.search(r"AT25SL_BYTES (0x[0-9A-F]+)u", chip).group(1), 16), m.BLOCKS * m.BLOCK)
+        self.assertGreater(m.minute_days(), 250)
+
     def test_document(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

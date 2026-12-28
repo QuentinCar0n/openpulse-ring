@@ -199,7 +199,9 @@ The numbers include keeping raw data and sending it on the charger. Sending it f
 
 One minute takes 16 bytes: heart rate, confidence, RMSSD, temperature, red-infrared ratio, movement, battery and flags. In frames of one hour, 250 days take 5.9 MB of the 32 MB. See the [recording format](record-format.md).
 
-The rest is for raw data: about 7 MB a day in the rich plan, so a little less than 4 days next to the minutes. Raw data leaves on the charger, and the oldest is overwritten first. The firmware packs it without loss. The driver for the memory chip is not written yet.
+The rest is for raw data: about 7 MB a day in the rich plan, so 3.9 days next to the minutes. Raw data leaves on the charger, and the oldest is overwritten first. The firmware packs it without loss.
+
+The chip is divided into 512 blocks of 64 KB: 94 for minutes, 418 for raw data. Each part is written in a circle, so a block for raw data is erased about once in 4 days. The datasheet allows 100,000 times. A power cut costs the frame that is being written, and nothing older. Every write is read back, and a worn block is left out. All of this is tested on a simulated chip only.
 
 ## 8. Antenna
 

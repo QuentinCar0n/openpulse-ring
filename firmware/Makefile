@@ -1,12 +1,12 @@
 # make test    every unit test, with the address and undefined-behaviour checkers
 # make mutate  breaks the code on purpose and checks that the tests notice
-# make demo    simulated ring: all three sensors, measuring plan, recording file
+# make demo    simulated ring: all three sensors, measuring plan, memory, sending, recording file
 # make arm     compiles the library for the nRF54L15 processor core (needs arm-none-eabi-gcc)
 WARN = -std=c11 -Wall -Wextra -Wshadow -Wstrict-prototypes -Werror
 SAN = -fsanitize=address,undefined -fno-sanitize-recover=all
 HOST = $(WARN) -g -O1 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE $(SAN) -Iinclude -Itests
 PYTHON ?= python3
-TESTS = max86141 lis2dux12 tmp119 clockfit record pack pulse beats oxygen duty
+TESTS = max86141 lis2dux12 tmp119 clockfit record pack at25sl store send pulse beats oxygen duty
 LIB = $(wildcard src/*.c)
 HEAD = $(wildcard include/*.h tests/*.h)
 
@@ -20,7 +20,7 @@ build/sim_ring: examples/sim_ring.c $(LIB) $(HEAD)
 	@mkdir -p build
 	$(CC) $(HOST) $< $(LIB) -lm -o $@
 demo: build/sim_ring
-	./build/sim_ring build/demo.opb
+	./build/sim_ring build/demo.opb build/demo.messages
 mutate:
 	$(PYTHON) tests/mutate.py
 arm:

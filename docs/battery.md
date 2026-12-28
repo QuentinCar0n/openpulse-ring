@@ -35,8 +35,8 @@ The firmware uses the same windows, in [`duty.c`](../firmware/src/duty.c). The s
 ## Raw data
 
 - **Packing.** [`record`](../firmware/include/record.h) packs light and motion without loss. On artificial signals it needs 9.5 bits a value for infrared at rest and 6.6 for green while moving, instead of 24. The calculation counts with 10 and 11. Raw movement is kept only while something moves. See the [format](record-format.md#packed-light-and-motion).
-- **Sending.** Raw data leaves while the ring is on its charger. Sending it every day from the cell would cost about one day of battery life.
-- **Memory.** 32 MB hold 4.6 days of raw data, or 3.7 days next to 250 days of minutes. The battery lasts longer, so without a charger for that time the ring sends a part by radio or drops the oldest raw data. Minutes are never dropped.
+- **Sending.** Raw data leaves only while the ring is on its charger: [`send`](../firmware/include/send.h) refuses it otherwise. Sending it every day from the cell would cost about one day of battery life. One day of raw data takes about 80 seconds and a full memory about 5 minutes, if the phone takes 0.7 Mbit/s. That speed is an assumption.
+- **Memory.** The chip holds 3.9 days of raw data next to 250 days of minutes. The battery lasts longer: who charges less often than every 3.9 days loses the oldest raw data. Raw data never pushes out minutes, because each has its own part of the chip.
 
 ## How much light
 
@@ -57,7 +57,7 @@ A finger with a weak pulse, for example a cold one, costs much more. The table b
 
 ## What the firmware does not do yet
 
-Writing raw data into the memory chip, and sending it on the charger.
+The Bluetooth radio itself: `send` makes and reads the messages, the board has to carry them. There is no charger driver either.
 
 ## Corrected on 27 December 2026
 
@@ -213,6 +213,6 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | 12 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
 | 13 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
 
-Raw data of the plan 'rich': 7.0 MB a day, so 4.6 days in 32 MB.
+Raw data of the plan 'rich': 7.0 MB a day, so the memory holds 3.9 days of it, next to 256 days of minutes.
 
 Board arc from the part list: 27.7 mm at 5.0 mm width, 21.2 mm at 7.0 mm; 28 mm is reserved.

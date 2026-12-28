@@ -68,7 +68,7 @@ def main():
     for us in range(6, 14):
         c = m.best(us, 8.5, 3.0, m.SHELL_A)
         row(us, c.name, c.mah, *(f"{m.days(c, p, m.EXPECTED):.1f} / {m.days(c, p, m.HIGH):.1f}" for p in m.PROFILES))
-    print(f"\nRaw data of the plan 'rich': {m.raw_mb(m.RICH):.1f} MB a day, so {32 / m.raw_mb(m.RICH):.1f} days in 32 MB.")
+    print(f"\nRaw data of the plan 'rich': {m.raw_mb(m.RICH):.1f} MB a day, so the memory holds {m.raw_days(m.RICH):.1f} days of it, next to {m.minute_days():.0f} days of minutes.")
     print(f"\nBoard arc from the part list: {m.board_arc():.1f} mm at 5.0 mm width, {m.board_arc(width=7.0):.1f} mm at 7.0 mm; {s.board_arc:.0f} mm is reserved.")
 
 

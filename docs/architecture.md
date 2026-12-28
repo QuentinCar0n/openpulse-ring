@@ -11,8 +11,8 @@ flowchart LR
   D1 --> P[pulse, beats, oxygen]
   P & D2 & D3 -->|once a minute| R[record]
   D1 & C -->|raw data| R
-  R --> F[(flash)]
-  F --> Y[Python tools]
+  R --> S[store] --> F[(AT25SL2561C)]
+  F -->|on the charger| X[send] --> Y[phone]
 ```
 
 [`examples/sim_ring.c`](../firmware/examples/sim_ring.c) connects all of this in one file. Read it first.
@@ -52,6 +52,10 @@ The application decides from the light whether a finger is there, because the li
 ## Red and infrared
 
 `oxygen` returns the ratio that every oximeter starts from. Turning it into a percentage needs a calibration on people for this exact ring. We have none, so there is no percentage anywhere.
+
+## Memory and sending
+
+`store` writes frames into a circle of blocks and finds the end again after a power cut. Minutes and raw data have an area each. `send` turns the memory into messages. The phone says how far it got, so a broken connection costs nothing and the ring keeps no list. Raw data leaves only on the charger, and nothing leaves without a secure connection.
 
 ## Loss of power, clocks, LED current
 

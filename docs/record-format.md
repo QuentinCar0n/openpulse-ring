@@ -101,6 +101,45 @@ A writer holds at most 250 rounds and 800 values in one light frame. That always
 
 Real fingers will need more or fewer. Nobody has measured it.
 
+## In the memory chip
+
+The chip is divided into areas, one for minutes and one for raw data. An area is a circle of blocks of 65,536 bytes. Each block starts with a head, then frames follow without a gap. No frame crosses the end of a block.
+
+| Byte | Size | Head of a block |
+|---|---|---|
+| 0 | 2 | `RS` |
+| 2 | 1 | Version: 1 |
+| 3 | 1 | Number of the area |
+| 4 | 4 | Number of the block, one more for each block since the area was wiped |
+| 8 | 4 | Birth number: random, new after every wipe |
+| 12 | 4 | CRC-32 over bytes 0 to 11 |
+
+- Block number modulo the size of the area gives the place on the chip.
+- A **position** is block number x 65,536 + place in the block. It only grows, until the area is wiped.
+- After a frame that ends with 0xFF comes one byte 0x00. Unused bytes are 0xFF. After a restart, writing goes on in a new page of 256 bytes.
+- Every area numbers its frames on its own.
+
+## Messages between ring and phone
+
+One message is one write or one notification of Bluetooth LE. Both sides need room for 64 bytes. With 244 bytes a message fills one radio packet. All numbers are little-endian.
+
+| From the phone | Bytes |
+|---|---|
+| What do you have? | 1 |
+| Send | 2, u8 area, u32 birth number, u48 position |
+| Stop | 3 |
+
+| From the ring | Bytes |
+|---|---|
+| State | 0x81, u8 version 1, u8 on the charger, u8 number of areas, i64 clock of the ring in microseconds. For each area: u8 number, u32 birth number, u48 oldest position, u48 end |
+| Data | 0x82, u8 area, u48 position, then the bytes of the memory from there on, heads and unused bytes included |
+| Jump | 0x83, u8 area, u48 new position. What was in between is overwritten, or sits in a worn block |
+| End | 0x84, u8 area, u48 position, u8 reason: 0 all sent, 1 not on the charger, 2 stopped, 3 memory failed, 4 other birth number or a position from the future, 5 bad request, 6 connection not secure |
+
+The phone remembers birth number and position. The ring remembers nothing about phones, so several can fetch the same data. A position that does not follow the last one, without a jump, means a lost message: ask again from the last good position. The clock in the state translates the times in the frames, because the ring does not know the time of day.
+
+**The connection has to be encrypted, and the phone a known one.** Otherwise the ring answers with reason 6 and nothing else. The reader for these messages is [`phone.py`](../tools/openpulse_ring/phone.py).
+
 ## Rules for writers
 
 - Write `info` at the start of every recording, and `plan` whenever the light plan changes. A plan is valid until the next one.

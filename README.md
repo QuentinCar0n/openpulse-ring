@@ -76,7 +76,7 @@ python3 -m openpulse_ring csv ../firmware/build/demo.opb out # light, motion and
 python3 -m ringcalc                                          # size and battery
 ```
 
-The simulated person moves, then rests. The light chip loses power once. The ring has to find 48 beats a minute, the change from beat to beat, and the one gap.
+The simulated person moves, then rests. The light chip loses power once. The ring has to find 48 beats a minute, the change from beat to beat, and the one gap. The recording goes through a simulated memory chip to a simulated phone.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/signals-dark.svg">
@@ -94,10 +94,12 @@ The simulated person moves, then rests. The light chip loses power once. The rin
 | [`beats`](firmware/include/beats.h) | Time between beats, its variation (RMSSD), size of the pulse |
 | [`oxygen`](firmware/include/oxygen.h) | Raw ratio of red and infrared. **No percentage**, on purpose |
 | [`record`](firmware/include/record.h) | Recording that survives power cuts. Packs raw light and motion without loss. 250 days of minutes in 6 MB |
+| [`at25sl`](firmware/include/at25sl.h), [`store`](firmware/include/store.h) | Memory chip, 32 MB: survives power cuts, holds 3.9 days of raw data next to 250 days of minutes |
+| [`send`](firmware/include/send.h) | Sends the memory to a phone. Raw data only on the charger, nothing without a secure connection |
 | [`clockfit`](firmware/include/clockfit.h), [`pulse`](firmware/include/pulse.h) | One clock for all sensors. Simple heart rate with confidence |
 | [`hardware/ring`](hardware/README.md) | Model of both rings and the cradle, with a check that every part fits. STEP files |
 | [`ringcalc`](tools/ringcalc) | Which cell fits into which ring, and how long it lasts |
-| [`openpulse_ring`](tools/openpulse_ring) | Python reader and CSV export, standard library only |
+| [`openpulse_ring`](tools/openpulse_ring) | Python reader, CSV export and the phone's side of sending, standard library only |
 
 The C code allocates no memory and calls no operating system. See [porting](docs/porting.md).
 
@@ -109,8 +111,9 @@ No result below comes from a real sensor.
 |---|---|
 | Unit tests, with address and undefined-behaviour checkers | about 5 million checks |
 | Every single bus transfer of a driver fails once | Always reported |
-| Planted faults: the code is broken on purpose in 177 places | All noticed |
+| Planted faults: the code is broken on purpose in 261 places | All noticed |
 | RMSSD of an artificial heart at 50 Hz, 3 % noise | 1.2 ms off (root mean square), 2.2 ms at most |
+| Memory chip: power cut in every transfer | Every saved frame is there |
 | Recording: every bit flipped, cut at every byte | Only the damaged frame is lost |
 
 ## Documentation

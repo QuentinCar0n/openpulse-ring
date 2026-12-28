@@ -246,6 +246,20 @@ def raw_mb(p: Profile) -> float:
     return (light + 25 * 3 * 86400 * 0.30 * 12 / 8) / 1e6
 
 
+BLOCK, BLOCKS, BLOCKS_MINUTES = 65536, 512, 94  # memory chip, and its division in firmware/examples/sim_ring.c
+
+
+def raw_days(p: Profile) -> float:
+    """Days of raw data that are always there. One block of the area is being erased, and a frame of light (660 bytes) never crosses the end of a
+    block, so half a frame is lost in each"""
+    return (BLOCKS - BLOCKS_MINUTES - 1) * (BLOCK - 16 - 330) / 1e6 / raw_mb(p)
+
+
+def minute_days() -> float:
+    """Written once an hour: 60 minutes of 16 bytes, one byte for their number, 22 for the frame"""
+    return (BLOCKS_MINUTES - 1) * ((BLOCK - 16) // (60 * 16 + 23)) / 24
+
+
 def modes(p: Profile, a: Assume, f: Finger = FINGER) -> Dict[str, tuple]:
     """name: (draw while running, hours a day)"""
     oxygen = p.rest_h * p.oxygen_part

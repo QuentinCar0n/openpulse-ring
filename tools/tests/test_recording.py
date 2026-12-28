@@ -90,6 +90,57 @@ class Recording(unittest.TestCase):
             p.write_bytes(self.data[light.offset:light.offset + record.OVERHEAD + len(light.payload)])
             self.assertEqual(quiet("csv", p, t)[0], 2)
 
+    def test_csv_when_the_oldest_plan_was_overwritten(self):
+        plans = [f.offset for f in record.frames(self.data) if f.type == record.PLAN]
+        with tempfile.TemporaryDirectory() as t:
+            p = pathlib.Path(t) / "x.opb"
+            p.write_bytes(self.data[plans[0] + 1:])
+            code, text = quiet("csv", p, t)
+            self.assertEqual(code, 0)
+            self.assertIn("plan is missing", text)
+
+    def messages(self):
+        data, at = (FIRMWARE / "build/demo.messages").read_bytes(), 0
+        while at < len(data):
+            size = int.from_bytes(data[at:at + 2], "little")
+            yield data[at + 2:at + 2 + size]
+            at += 2 + size
+
+    def test_phone_gets_what_the_ring_sends(self):
+        phone = openpulse.Phone()
+        sent = list(self.messages())
+        state = bytes([0x81, 1, 1, 2]) + (5).to_bytes(8, "little")
+        for number, born in ((1, 0x4D494E), (2, 0x524157)):
+            state += bytes([number]) + born.to_bytes(4, "little") + bytes(6) + (99999).to_bytes(6, "little")
+        self.assertIsNone(phone.message(state))
+        self.assertEqual((phone.ring_time_us, phone.charging, phone.areas[2].newest), (5, True, 99999))
+        self.assertEqual(phone.request(2), bytes([2, 2, 0x57, 0x41, 0x52, 0]) + bytes(6))
+        for m in sent:
+            self.assertIsNone(phone.message(m))
+        self.assertEqual([a.ended for a in phone.areas.values()], ["all sent"] * 2)
+        self.assertEqual(phone.areas[2].recording() + phone.areas[1].recording(), self.data)
+
+        # a lost message is noticed at the next one, and the phone asks from there. What comes twice counts once
+        raw, again = [m for m in sent if m[1] == 2], openpulse.Phone()
+        again.message(state)
+        for m in raw[:10] + raw[8:20]:
+            self.assertIsNone(again.message(m))
+        self.assertEqual(again.message(raw[21]), bytes([2, 2, 0x57, 0x41, 0x52, 0]) + raw[20][2:8])
+        self.assertEqual(again.message(raw[-1]), again.request(2))  # also when the lost one was the last
+        for m in raw[20:]:
+            self.assertIsNone(again.message(m))
+        self.assertEqual(again.areas[2].data, phone.areas[2].data)
+
+        again.message(bytes([0x83, 2]) + (1 << 20).to_bytes(6, "little"))  # overwritten before we came
+        self.assertEqual((again.areas[2].position, again.areas[2].skipped), (1 << 20, (1 << 20) - phone.areas[2].position))
+        again.message(state)
+        self.assertEqual(again.areas[2].position, 1 << 20)  # the same memory: go on
+        again.message(state.replace(b"WAR", b"XAR"))
+        self.assertEqual(again.areas[2].position, 0)  # wiped: from the beginning
+        for bad in (b"", b"\x82", state[:-1], bytes([0x84, 2]) + bytes(6) + b"\x09", bytes(9), bytes([0x84, 0]) + bytes(6) + b"\x06"):
+            with self.assertRaises(ValueError):
+                again.message(bad)
+
     def test_damage_costs_only_the_frames_it_hits(self):
         random.seed(2)
         total = sum(1 for _ in record.frames(self.data))

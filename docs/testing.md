@@ -45,6 +45,18 @@ The simulated light chip has the noise that the datasheet shows. The driver choo
 
 The far photodiode gets a tenth of the light here. That is an assumption. Skin, movement and daylight add noise that no simulation here contains.
 
+## Memory chip, simulated
+
+| Check | Result |
+|---|---|
+| The supply goes away in each of 240 transfers, also during a write and an erase | Every frame that was reported as saved is there |
+| Each transfer fails once | Reported. The same frame can be written again |
+| A block that loses bits, or takes nothing any more | Left out, no frame lost |
+| The memory filled several times over, with restarts | The newest frames are there without a hole |
+| Messages of 64 to 512 bytes, one in 90 lost | The phone gets every frame |
+
+The test found a mistake in the first version of the driver: when a transfer failed during an erase, the next read came too early and got nonsense. The driver now waits after every failure.
+
 ## Planted faults
 
 `tests/mutate.py` changes one place at a time and runs the tests. If they still pass, there is a hole in the tests. Add a line there when you add a check to the code. `python3 tests/mutate.py beats duty` runs only these modules.
@@ -67,6 +79,9 @@ The datasheets leave these open, or a mistake would be costly.
 | **How much current does each mode of `ringcalc` take?** | Power profiler, one mode at a time |
 | **How much light reaches each photodiode, per mA?** The battery calculation assumes 10 nA for green at 30 degrees, 40 nA for red and infrared at 60 degrees | Five fingers, start with a low `max_ma`. Light divided by current is in every recording |
 | **How large is the pulse at each photodiode?** Assumed: 2 % green, 0.5 % red, 1 % infrared | `beats_share()` on a still, warm hand and on a cold one |
+| Does the AT25SL2561C take a second wake command while it is awake, and during an erase? | `at25sl_init()` twice, then a restart of the processor during an erase |
+| Does the memory survive a real power cut? | Cut the supply a few hundred times while it writes, then compare |
+| How fast does a real phone take raw data? | Seconds for 7 MB on the charger. Assumed: 80 |
 | Is the noise of the chip as low as its curve says? | Steady LED on a white card, 743 nA, flash of 29 us: expect 224 pA root mean square |
 | Does green still get its full current from 3.3 V at 30 mA? | Oscilloscope on the LED driver pin |
 

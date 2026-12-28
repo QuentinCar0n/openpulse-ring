@@ -55,12 +55,15 @@ def minute_rows(minutes):
 
 def to_csv(data: bytes, folder: pathlib.Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
-    windows, motion, minutes = [], [], []  # a window: the light plan and its blocks
+    windows, motion, minutes, early = [], [], [], 0  # a window: the light plan and its blocks
     for f, r in read(data):
         if isinstance(r, Plan):
             windows.append((r, []))
         elif isinstance(r, Light):
-            if not windows or (len(windows[-1][0].slots), 1, 1) != (r.slots, windows[-1][0].chips, r.chips):
+            if not windows:  # the memory of the ring is full, and the plan of the oldest light was overwritten
+                early += 1
+                continue
+            if (len(windows[-1][0].slots), 1, 1) != (r.slots, windows[-1][0].chips, r.chips):
                 print("a light plan is missing or does not match, so the values have no names", file=sys.stderr)
                 return 2
             windows[-1][1].append((f, r))
@@ -68,6 +71,10 @@ def to_csv(data: bytes, folder: pathlib.Path) -> int:
             motion.append((f, r))
         elif isinstance(r, Minutes):
             minutes.append((f, r))
+    if early:
+        print(f"{early} light frames left out: their plan is missing, so the values have no names", file=sys.stderr)
+        if not windows:
+            return 2
     a = table(folder / "light.csv", ["time_s", "window", "round", "led", "led_ma", "in1", "in2", "settling", "clipped"], light_rows(windows))
     b = table(folder / "motion.csv", ["time_s", "sample", "x_g", "y_g", "z_g"], motion_rows(motion))
     c = table(folder / "minutes.csv", ["time_s", "bpm", "confidence", "rmssd_ms", "celsius", "red_infrared_ratio", "motion_mg", "battery", "worn", "resting", "charging"], minute_rows(minutes))

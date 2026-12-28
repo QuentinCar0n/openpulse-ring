@@ -1,8 +1,10 @@
 /* A whole ring on your computer: simulated light, motion and temperature chips, each with its own slightly wrong clock.
- * Shows how the parts fit together in real firmware, and writes a recording for tools/.
+ * Shows how the parts fit together in real firmware. The recording goes into a simulated memory chip, from there to a simulated phone, and
+ * the phone writes the file for tools/.
  *
  * The story, with a plan that is shortened to fit in eight minutes: 10 s on the charger, two minutes of an active person, then rest.
  * The heart beats about 48 times a minute, with a known change from beat to beat. After 300 s the light chip loses power. */
+#include "at25sl_sim.h"
 #include "beats.h"
 #include "clockfit.h"
 #include "duty.h"
@@ -12,12 +14,18 @@
 #include "oxygen.h"
 #include "pulse.h"
 #include "record.h"
+#include "send.h"
+#include "store.h"
 #include "tmp119_sim.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 enum { GREEN = 0, RED = 1, INFRARED = 2, SECONDS = 480, MOTION_BLOCK = 200 };
-static FILE *file;
+/* 32 MB in blocks of 64 KB: 250 days of minutes take 91, and one more is always being erased. The rest is for raw data */
+enum { AREA_MINUTES = 1, AREA_RAW = 2, BLOCKS_MINUTES = 94, BLOCKS_RAW = 512 - BLOCKS_MINUTES };
+static at25sl_t memory;
+static store_t minutes_kept = {.chip = &memory, .first = 0, .blocks = BLOCKS_MINUTES, .area = AREA_MINUTES};
+static store_t raw_kept = {.chip = &memory, .first = BLOCKS_MINUTES, .blocks = BLOCKS_RAW, .area = AREA_RAW};
 static uint32_t seq;
 static uint8_t frame[RECORD_MAX];
 static max86141_t light;
@@ -55,7 +63,7 @@ static void hand(double t, double g[3]) { /* busy until 130 s, then still */
 }
 static int64_t us(double t) { return (int64_t)(t * 1e6); }
 static void save(size_t n) {
-    need(n > 0 && fwrite(frame, 1, n, file) == n, "write");
+    need(n > 0 && store_append(&raw_kept, frame, n) == 0, "write"); /* in real firmware: from a thread of its own, because an erase takes time */
     seq++;
 }
 static void save_light(void) {
@@ -196,8 +204,33 @@ static float read_motion(int64_t irq_us) {
     float mean = n ? sum / (float)n : 0;
     return mean;
 }
+/* The phone asks for one area from the beginning, and keeps every good frame */
+static size_t fetch(send_t *tx, const store_t *from, FILE *file, FILE *messages) {
+    static uint8_t stream[4 * AT25SL_BLOCK];
+    uint8_t ask[12] = {2, from->area}, msg[244]; /* 244 bytes fit into one Bluetooth packet */
+    for (int i = 0; i < 4; i++)
+        ask[2 + i] = (uint8_t)(from->born >> 8 * i);
+    size_t have = 0, len, at = 0, before;
+    send_request(tx, ask, sizeof ask, true);
+    while ((len = send_next(tx, msg, sizeof msg, true, us(now)))) {
+        uint8_t size[2] = {(uint8_t)len, (uint8_t)(len >> 8)};
+        need(!messages || (fwrite(size, 1, 2, messages) == 2 && fwrite(msg, 1, len, messages) == len), "message file");
+        need(msg[0] != 0x84 || msg[8] == SEND_ALL, "everything sent");
+        if (msg[0] == 0x82) {
+            need(have + len - 8 <= sizeof stream, "room on the phone");
+            memcpy(stream + have, msg + 8, len - 8), have += len - 8;
+        }
+    }
+    record_t r;
+    while (record_next(stream, have, &at, &r)) {
+        before = RECORD_OVERHEAD + r.len;
+        need(fwrite(stream + at - before, 1, before, file) == before, "file");
+    }
+    return have;
+}
 int main(int argc, char **argv) {
-    need(argc == 2 && (file = fopen(argv[1], "wb")), "usage: sim_ring FILE");
+    FILE *file = argc > 1 ? fopen(argv[1], "wb") : NULL, *messages = argc > 2 ? fopen(argv[2], "wb") : NULL;
+    need(file && (argc < 3 || messages), "usage: sim_ring FILE [MESSAGES]");
     rnd_seed(12);
     heart_make(&heart, 1.25, 0.03, 0.012);
     w.id = 0x25, w.stuck_reg = -1, w.blood = blood, w.pulse = 0.01, w.depth[RED] = 0.6; /* red pulses at 0.6 of infrared */
@@ -218,6 +251,9 @@ int main(int argc, char **argv) {
     need(max86141_init(&light, 1) == 0, "light chip");
     need(lis2dux12_init(&motion) == 0 && lis2dux12_start(&motion, LIS2DUX12_25HZ, LIS2DUX12_8G) == 0, "motion chip");
     need(tmp119_init(&skin) == 0, "temperature chip");
+    nsim_new();
+    memory.bus = (spi_bus_t){nsim_xfer, nsim_sleep, 0};
+    need(store_open(&minutes_kept, 0x4D494E) == 0 && store_open(&raw_kept, 0x524157) == 0, "memory chip"); /* real firmware: random numbers */
     clockfit_init(&motion_clock, 25, .05);
     save(record_info(frame, sizeof frame, seq, 0, 0, "simulated ring"));
 
@@ -281,8 +317,16 @@ int main(int argc, char **argv) {
     }
     change(DUTY_DARK);
     save_motion();
-    save(record_minutes(frame, sizeof frame, seq, 0, minutes, SECONDS / 60));
-    need(lis2dux12_off(&motion) == 0 && fclose(file) == 0, "end");
+    size_t hour = record_minutes(frame, sizeof frame, 0, 0, minutes, SECONDS / 60); /* the frames of each area have their own numbers */
+    need(hour && store_append(&minutes_kept, frame, hour) == 0, "minutes");
+    need(lis2dux12_off(&motion) == 0, "end");
+    /* Back on the charger, next to the phone */
+    static send_t tx;
+    send_area_t areas[2] = {{&minutes_kept, false}, {&raw_kept, true}};
+    need(send_init(&tx, areas, 2), "areas");
+    size_t raw_bytes = fetch(&tx, &raw_kept, file, messages), minute_bytes = fetch(&tx, &minutes_kept, file, messages);
+    need(fclose(file) == 0 && (!messages || fclose(messages) == 0), "files");
+    need(!nor.wrong && nor.asleep, "the memory chip sleeps");
 
     int rates = 0, changes = 0, ratios = 0;
     double truth = heart_rmssd_ms(&heart, SECONDS), rate = heart_bpm(&heart, SECONDS);
@@ -295,6 +339,7 @@ int main(int argc, char **argv) {
     }
     need(fabs(clockfit_hz(&motion_clock) / 25.3 - 1) < 1e-3, "the clock of the motion chip runs 1.2 % fast");
     printf("true: %.1f bpm, RMSSD %.1f ms over the whole time, red/infrared 0.600\n", rate, truth);
+    printf("%zu bytes of raw data and %zu of minutes, from the memory chip to the phone\n", raw_bytes, minute_bytes);
     printf("%u frames. Seconds with light: green %ld, infrared %ld, red and infrared %ld, dark %ld\n", seq, lit[DUTY_DAY], lit[DUTY_REST], lit[DUTY_OXYGEN], lit[DUTY_DARK]);
     static const char *names[3] = {"green", "red", "infrared"};
     static const double planned[3] = {14.8, 15.4, 18.6}; /* tools/ringcalc, for a red pulse of 0.6 % */

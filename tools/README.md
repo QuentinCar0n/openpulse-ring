@@ -21,6 +21,19 @@ for frame, content in opr.read(data):
             print(minute.bpm, minute.rmssd_ms)
 ```
 
+## Fetching data from a ring
+
+`openpulse_ring.Phone` is the phone's side of the [messages](../docs/record-format.md#messages-between-ring-and-phone). It knows nothing about Bluetooth: you carry the messages.
+
+```python
+phone = opr.Phone()
+send(b"\x01")                           # what do you have?
+...                                     # pass every message to phone.message(), and send what it returns
+send(phone.request(2))                  # area 2: raw data
+...
+open("night.opb", "wb").write(phone.areas[2].recording())
+```
+
 ## Size and battery
 
 ```sh
