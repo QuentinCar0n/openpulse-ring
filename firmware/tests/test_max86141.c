@@ -23,7 +23,35 @@ static void fresh(int chips) {
 static max86141_plan_t sport(void) { /* green left, green right, red, infrared: 16 paths */
     return (max86141_plan_t){.rate = MAX86141_100HZ, .slots = 4,
         .slot = {{0, MAX86141_LED1}, {1, MAX86141_LED1}, {0, MAX86141_LED2}, {0, MAX86141_LED3}},
+        .flash = MAX86141_117US, .light_na = {4000, 1500, 1500},
         .start_ma = {20, 10, 5}, .max_ma = {62, 40, 40}, .diode_pf = {100, 8}};
+}
+/* Noise of the light that the driver settles on, as a part of the pulse. Input 2 gets a tenth of the light of input 1 */
+static double settled(double pulse, double wanted, double gain, bool far, float *ma, max86141_flash_t *flash) {
+    fresh(1);
+    w.noisy = true, w.pulse = 0;
+    w.gain[0][2][0][0] = gain * 10, w.gain[0][2][0][1] = gain;
+    max86141_init(&d, 1);
+    max86141_plan_t p = {.rate = MAX86141_25HZ, .slots = 1, .slot = {{0, MAX86141_LED3}}, .flash = max86141_flash((float)pulse, (float)wanted),
+        .far = {false, false, far}, .start_ma = {0, 0, 5}, .max_ma = {0, 0, 62}, .diode_pf = {50, 50}};
+    p.light_na[2] = max86141_need(p.flash, (float)pulse, (float)wanted);
+    CHECK(max86141_start(&d, &p) == 0, "start");
+    max86141_round_t r;
+    double n = 0, sum = 0, squares = 0;
+    int moves = 0;
+    for (int i = 0; i < 300; i++) {
+        sim_run(1);
+        CHECK(max86141_poll(&d) == 0, "poll");
+        while (max86141_take(&d, &r) == 0)
+            if (i >= 100 && !r.settling) {
+                double v = r.light[0][0][far];
+                n++, sum += v, squares += v * v;
+            }
+        moves += max86141_agc(&d) > 0 && i >= 100;
+    }
+    CHECK(!moves, "%d changes of the current on a steady finger", moves);
+    *ma = max86141_ma(d.pa[0][2]), *flash = p.flash;
+    return sqrt(squares / n - sum / n * (sum / n)) / (sum / n) / pulse;
 }
 static int drain(long *got, uint32_t *next) {
     max86141_round_t r;
@@ -47,7 +75,7 @@ int main(void) {
     CHECK(!sim_on(&w.c[0]) && !sim_on(&w.c[1]), "asleep after init");
     CHECK(max86141_poll(&d) == MAX86141_NONE && max86141_take(&d, &r) == MAX86141_NONE, "nothing before start");
     /* plans that must be refused, and nothing may light */
-    for (int k = 0; k < 9; k++) {
+    for (int k = 0; k < 16; k++) {
         max86141_plan_t p = sport();
         if (k == 0) p.slots = 0;
         if (k == 1) p.slots = 7;
@@ -58,6 +86,13 @@ int main(void) {
         if (k == 6) p.rate = (max86141_rate_t)5;
         if (k == 7) p.start_ma[2] = -1;
         if (k == 8) p.max_ma[0] = NAN;
+        if (k == 9) p.light_na[1] = 0;
+        if (k == 10) p.light_na[0] = MAX86141_MOST_NA + 1;
+        if (k == 11) p.light_na[2] = NAN;
+        if (k == 12) p.flash = (max86141_flash_t)0;
+        if (k == 13) p.flash = (max86141_flash_t)4;
+        if (k == 14) p.light_na[0] = -1;
+        if (k == 15) p.max_ma[2] = 63;
         CHECK(max86141_start(&d, &p) == MAX86141_BAD_PLAN, "plan %d must be refused", k);
         sim_run(0.2);
         CHECK(!sim_on(&w.c[0]) && w.max_ma == 0, "plan %d: dark", k);
@@ -103,6 +138,40 @@ int main(void) {
             CHECK(!d.gaps && !w.wrong_frames && !w.late, "%u gaps, %d bad frames, %d late writes", d.gaps, w.wrong_frames, w.late);
         }
     }
+    /* the length of the flash reaches both chips, and nothing else in that register moves */
+    for (int f = MAX86141_29US; f <= MAX86141_117US; f++) {
+        fresh(2);
+        max86141_init(&d, 2);
+        max86141_plan_t p = sport();
+        p.flash = (max86141_flash_t)f;
+        CHECK(max86141_start(&d, &p) == 0 && w.c[0].r[0x11] == (0x28 | f) && w.c[1].r[0x11] == (0x28 | f), "flash %d: 0x%02X", f, w.c[0].r[0x11]);
+    }
+    CHECK(max86141_flash_us(MAX86141_29US) == 29 && max86141_flash_us(MAX86141_59US) == 59 && max86141_flash_us(MAX86141_117US) == 117, "microseconds");
+    /* Light for a given noise. The right side is read from the curve on page 8 of the datasheet, away from the points in the driver */
+    static const struct { max86141_flash_t f; float pulse, noise, na; } read[] = {
+        {MAX86141_29US, .01f, .03f, 743}, {MAX86141_59US, .01f, .03f, 463}, {MAX86141_117US, .01f, .03f, 310}, {MAX86141_29US, .005f, .03f, 2160},
+        {MAX86141_117US, .005f, .03f, 693}, {MAX86141_117US, .02f, .03f, 148}, {MAX86141_29US, .005f, .06f, 743}, {MAX86141_59US, .003f, .03f, 2731},
+        {MAX86141_117US, .003f, .03f, 1516}, {MAX86141_29US, .02f, .03f, 330}, {MAX86141_29US, .003f, .03f, 9086}, {MAX86141_29US, .1f, .0355f, 54}};
+    for (size_t k = 0; k < sizeof read / sizeof *read; k++) {
+        float na = max86141_need(read[k].f, read[k].pulse, read[k].noise);
+        CHECK(fabsf(na / read[k].na - 1) < 0.09f, "need %zu: %.0f nA, the curve says %.0f", k, (double)na, (double)read[k].na);
+    }
+    CHECK(max86141_need(MAX86141_29US, .0001f, .03f) == MAX86141_MOST_NA && max86141_need(MAX86141_29US, .003f, .0265f) == MAX86141_MOST_NA && max86141_need(MAX86141_117US, 1, 1) == 30, "ends of the curve");
+    CHECK(max86141_need(MAX86141_29US, 0, .03f) == 0 && max86141_need(MAX86141_29US, NAN, .03f) == 0 && max86141_need(MAX86141_29US, .01f, -1) == 0 &&
+          max86141_need((max86141_flash_t)0, .01f, .03f) == 0 && max86141_need((max86141_flash_t)4, .01f, .03f) == 0, "nonsense gives no light");
+    CHECK(max86141_flash(.01f, .03f) == MAX86141_29US && max86141_flash(.005f, .06f) == MAX86141_29US && max86141_flash(.005f, .03f) == MAX86141_59US &&
+          max86141_flash(.002f, .03f) == MAX86141_117US, "the cheapest flash: short for a strong pulse, long for a weak one");
+    /* does the light that the driver settles on really give the noise that was asked for? With the noise of the chip simulated */
+    static const double pulses[] = {.03, .02, .01, .005, .003};
+    for (int k = 0; k < 5; k++)
+        for (int far = 0; far < 2; far++) {
+            float ma;
+            max86141_flash_t f;
+            double got = settled(pulses[k], .03, far ? 100 : 20, far, &ma, &f);
+            printf("pulse %.1f %%, %s input: %3d us, %4.1f mA, noise %.1f %% of the pulse\n", 100 * pulses[k], far ? "far " : "near", max86141_flash_us(f), (double)ma, 100 * got);
+            /* a pulse of 0.3 % at the far input asks for more than fits: the near input is close to its limit first */
+            CHECK(got > .018 && got < (far && k == 4 ? .07 : .042), "pulse %g: noise %.3f of the pulse", pulses[k], got);
+        }
     /* one chip alone, and all slot counts, with a dark slot */
     for (int chips = 1; chips <= 2; chips++)
         for (int slots = 1; slots <= 6; slots++) {
@@ -212,11 +281,62 @@ int main(void) {
             CHECK(e >= 0, "agc");
             if (e) changes++, last = i;
         }
+        for (int l = 0; l < 3; l++) { /* as much light as asked for, unless a limit stops it */
+            double na = max86141_ma(d.pa[0][l]) * w.gain[0][l][0][0], ask = p.light_na[l];
+            bool most = max86141_ma(d.pa[0][l]) > p.max_ma[l] - .3f, least = d.pa[0][l] <= 2;
+            CHECK((na > .78 * ask || most) && (na < 1.28 * ask || least), "skin %g, LED %d: %.0f nA, asked for %.0f", skin[k], l + 1, na, ask);
+        }
         CHECK(last < 200 && changes < 12, "skin %g: still moving at step %d, %d changes", skin[k], last, changes);
         CHECK(checked > 2500, "skin %g: %ld good rounds", skin[k], checked);
         CHECK(!w.over && !w.both && !d.gaps, "skin %g: %d over the limit", skin[k], w.over);
         printf("skin %5.2f: green %.1f mA, red %.1f, infrared %.1f, after %d changes\n", skin[k], max86141_ma(d.pa[0][0]), max86141_ma(d.pa[0][1]), max86141_ma(d.pa[0][2]), changes);
     }
+    /* aim at another light while it runs. The dimmer input leads when that is asked for, but the brighter one never gets too bright */
+    fresh(1);
+    w.pulse = 0;
+    w.gain[0][2][0][0] = 400, w.gain[0][2][0][1] = 40;
+    max86141_init(&d, 1);
+    max86141_plan_t far = {.rate = MAX86141_25HZ, .slots = 1, .slot = {{0, MAX86141_LED3}}, .flash = MAX86141_29US, .light_na = {0, 0, 750}, .far = {false, false, true},
+        .start_ma = {0, 0, 2}, .max_ma = {0, 0, 60}, .diode_pf = {50, 50}};
+    CHECK(max86141_start(&d, &far) == 0, "unused LEDs need no target");
+    static const struct { float ask; double low, high; } step[] = {{750, 600, 940}, {300, 240, 375}, {1000, 560, 1230}, {5000, 560, 1230}, {200, 160, 250}};
+    for (int k = 0; k < 5; k++) {
+        CHECK(max86141_aim(&d, MAX86141_LED3, step[k].ask) == 0, "aim");
+        int late = 0;
+        double bright = 0;
+        for (int i = 0; i < 60; i++) {
+            sim_run(1), max86141_poll(&d);
+            while (max86141_take(&d, &r) == 0)
+                bright = i && r.light[0][0][0] > bright ? r.light[0][0][0] : bright;
+            late += max86141_agc(&d) > 0 && i > 20;
+        }
+        double na = max86141_ma(d.pa[0][2]) * 40.0;
+        CHECK(na > step[k].low && na < step[k].high && !r.clipped && !late, "asked for %g nA at the far input, got %.0f, %d late changes", (double)step[k].ask, na, late);
+        CHECK(bright <= .75 * MAX86141_FULL, "on the way to %g nA the near input reached %.0f %%", (double)step[k].ask, 100 * bright / MAX86141_FULL);
+    }
+    /* the near input is the limit. The light wanders a little: no changes for that. The ring slips and it gets too bright: less at once */
+    fresh(1);
+    w.pulse = 0;
+    max86141_init(&d, 1);
+    far.light_na[2] = 5000, far.start_ma[2] = 4;
+    CHECK(max86141_start(&d, &far) == 0, "start");
+    for (int slip = 0; slip < 2; slip++) {
+        int late = 0;
+        double bright = 0;
+        for (int i = 0; i < 90; i++) {
+            double gain = (slip ? 370 : 240) * (1 + .03 * (i % 3 - 1));
+            w.gain[0][2][0][0] = gain, w.gain[0][2][0][1] = gain / 10;
+            sim_run(1), max86141_poll(&d);
+            while (max86141_take(&d, &r) == 0)
+                bright = (!slip || i > 5) && r.light[0][0][0] > bright ? r.light[0][0][0] : bright;
+            late += max86141_agc(&d) > 0 && i > 20;
+        }
+        CHECK(bright <= .75 * MAX86141_FULL, "slip %d: near input reached %.0f %%", slip, 100 * bright / MAX86141_FULL);
+        double full = max86141_ma(d.pa[0][2]) * w.gain[0][2][0][0] / MAX86141_FULL_NA;
+        CHECK(!late && full > .35 && full < .75, "slip %d: %d changes, near input at %.0f %%", slip, late, 100 * full);
+    }
+    CHECK(max86141_aim(&d, MAX86141_LED3, 0) == MAX86141_BAD_PLAN && max86141_aim(&d, MAX86141_DARK, 100) == MAX86141_BAD_PLAN && max86141_aim(&d, MAX86141_LED3, NAN) == MAX86141_BAD_PLAN &&
+          max86141_aim(&d, (max86141_led_t)4, 100) == MAX86141_BAD_PLAN && d.plan.light_na[2] == 5000, "bad aims change nothing");
     /* the bus fails at every single transfer once: always reported or repaired, and stop always ends in the dark */
     int reported = 0;
     for (int at = 1; at < 700; at++) {

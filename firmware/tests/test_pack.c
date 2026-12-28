@@ -123,19 +123,19 @@ int main(void) {
         CHECK(record_motion_packed(tight, cap, 0, 0, s, 40, LIS2DUX12_25HZ, LIS2DUX12_2G) == (cap >= needs ? needs : 0), "motion in %zu", cap);
         free(tight);
     }
-    /* How small? Artificial signals. Light: noise of 4.5 steps, what the datasheet promises for flashes of 29 us in the range of 16 uA
-     * with 0.46 uA of light, and a pulse of 1 %. Frame overhead is included. tools/ringcalc
-     * counts with 8, 11 and 12 bits */
+    /* How small? Artificial signals, with the light that max86141_need() asks for and the noise that the datasheet shows for it. The two
+     * inputs differ ten times: 30 and 60 degrees. Frame overhead is included. tools/ringcalc counts with 10, 11 and 12 bits */
     static heart_t h;
-    static const struct { const char *name; double level, pulse, noise, sway, most; } l[] = {
-        {"still, light as planned", 15000, 0.01, 4.5, 0, 7.5}, {"still, twelve times brighter", 180000, 0.01, 5, 0, 11}, {"moving", 15000, 0.01, 4.5, 0.05, 11}};
-    for (int k = 0; k < 3; k++) {
+    static const struct { const char *name; double level[2], pulse, noise[2], sway, most; } l[] = {
+        {"still, infrared as planned", {237800, 23780}, 0.01, {23, 7.2}, 0, 9.7}, {"still, up to 55 % of the scale", {288000, 180000}, 0.01, {27, 20}, 0, 11.3},
+        {"moving, green as planned", {4740, 474}, 0.02, {2.8, 2.7}, 0.05, 7}, {"moving, infrared as planned", {237800, 23780}, 0.01, {23, 7.2}, 0.05, 11}};
+    for (int k = 0; k < 4; k++) {
         size_t bytes = 0;
         for (int m = 0; m < 20; m++) {
             heart_make(&h, 0.9, 0.03, 0.02);
             for (int i = 0; i < 250; i++) for (int c = 0; c < 2; c++) {
                 double t = i / 25.0, y = 1 - l[k].pulse * heart_blood(&h, t) + 0.02 * sin(2 * M_PI * 0.2 * t) + l[k].sway * sin(2 * M_PI * 1.8 * t) * sin(2 * M_PI * 0.3 * t);
-                r[i].light[0][0][c] = (uint32_t)lround(l[k].level * y + l[k].noise * gauss());
+                r[i].light[0][0][c] = (uint32_t)lround(l[k].level[c] * y + l[k].noise[c] * gauss());
             }
             bytes += light(250, 1, 1);
         }

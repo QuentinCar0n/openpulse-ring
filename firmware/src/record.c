@@ -42,7 +42,7 @@ size_t record_info(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, uint
     return seal(out, RECORD_INFO, seq, time_us, 2 + n);
 }
 size_t record_plan(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const max86141_plan_t *p, int chips) {
-    if (p->slots < 1 || p->slots > MAX86141_SLOTS || chips < 1 || chips > 2 || !room(cap, 3 + 2u * p->slots))
+    if (p->slots < 1 || p->slots > MAX86141_SLOTS || chips < 1 || chips > 2 || !room(cap, 4 + 2u * p->slots))
         return 0;
     uint8_t *b = out + HEAD;
     *b++ = (uint8_t)max86141_hz(p->rate);
@@ -50,7 +50,8 @@ size_t record_plan(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, cons
     *b++ = p->slots;
     for (int s = 0; s < p->slots; s++)
         *b++ = p->slot[s].chip, *b++ = (uint8_t)p->slot[s].led;
-    return seal(out, RECORD_PLAN, seq, time_us, 3 + 2u * p->slots);
+    *b = (uint8_t)max86141_flash_us(p->flash);
+    return seal(out, RECORD_PLAN, seq, time_us, 4 + 2u * p->slots);
 }
 size_t record_light(uint8_t *out, size_t cap, uint32_t seq, int64_t time_us, const max86141_round_t *r, int count, int slots, int chips) {
     if (count < 1 || count > 255 || slots < 1 || slots > MAX86141_SLOTS || chips < 1 || chips > 2)

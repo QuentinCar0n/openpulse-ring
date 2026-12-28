@@ -12,6 +12,8 @@
 #define MAX86141_CH 2      /* photodiode inputs per chip */
 #define MAX86141_QUEUE 64  /* rounds held between read and take. Power of two */
 #define MAX86141_FULL 0x7FFFF
+#define MAX86141_FULL_NA 16384.0f /* photodiode current at full scale */
+#define MAX86141_MOST_NA 12000.0f /* most light that may be asked for. The rest is room for movement */
 
 enum {
     MAX86141_OK = 0,
@@ -24,6 +26,8 @@ enum {
 
 typedef enum { MAX86141_DARK, MAX86141_LED1, MAX86141_LED2, MAX86141_LED3 } max86141_led_t;
 typedef enum { MAX86141_25HZ = 0, MAX86141_50HZ = 1, MAX86141_100HZ = 3 } max86141_rate_t;
+/* Length of a flash: the time that the chip measures. The LED is on for 12.5 us more. The chip has one length for all slots. */
+typedef enum { MAX86141_29US = 1, MAX86141_59US = 2, MAX86141_117US = 3 } max86141_flash_t;
 
 /* What happens in one round. Slot by slot: which chip lights which LED. */
 typedef struct {
@@ -33,6 +37,9 @@ typedef struct {
         uint8_t chip;              /* 0 or 1: who lights */
         max86141_led_t led;        /* DARK = nobody, measures what is left without light */
     } slot[MAX86141_SLOTS];
+    max86141_flash_t flash;
+    float light_na[3];             /* photodiode current wanted from LED1 to LED3, see max86141_need(). Unused LEDs: 0 */
+    bool far[3];                   /* false: the brightest input gets this light. True: the dimmer input of the chip that lights */
     float start_ma[3];             /* first current of LED1 to LED3 */
     float max_ma[3];               /* never above this. At most 62 */
     uint16_t diode_pf[MAX86141_CH]; /* photodiode capacitance, for the bias setting */
@@ -67,6 +74,7 @@ typedef struct {
     uint32_t gaps;                 /* times that samples were lost */
     uint32_t resets;               /* times that a chip had lost its settings, for example after a dip in the supply */
     uint32_t peak[2][3];           /* brightest value per LED since the last current check */
+    uint32_t aimed[2][3];          /* the same for the input that light_na speaks of */
     uint32_t seen;
 } max86141_t;
 
@@ -83,9 +91,18 @@ uint32_t max86141_irq_round(const max86141_t *d);
 float max86141_hz(max86141_rate_t rate);
 /* Next round, oldest first. OK or NONE */
 int max86141_take(max86141_t *d, max86141_round_t *r);
-/* Call now and then after take(): moves LED currents so that the brightest path stays between 35 and 75 % of full scale.
- * Returns 1 when it changed something. */
+/* Call now and then after take(): moves LED currents until the light is what the plan asks for, from 20 % less to 25 % more. No path
+ * goes above 75 % of full scale, and no current above max_ma: then there is less light. Returns 1 when it changed something. */
 int max86141_agc(max86141_t *d);
+/* Another light_na while it runs. The next max86141_agc() acts on it */
+int max86141_aim(max86141_t *d, max86141_led_t led, float light_na);
+
+/* More light than needed costs battery, less drowns the pulse in the noise of the chip. pulse: part of the light that one beat takes
+ * away, 0.01 = 1 %, see beats_share(). noise: root mean square, as a part of the pulse. Beats need 0.03 or less.
+ * From the noise curve in the datasheet (p.8), typical chip, no ambient light. Skin and movement add their own noise. */
+float max86141_need(max86141_flash_t flash, float pulse, float noise); /* nA, at most MAX86141_MOST_NA. 0 for nonsense */
+max86141_flash_t max86141_flash(float pulse, float noise);             /* the flash that needs the least LED energy for that */
+int max86141_flash_us(max86141_flash_t flash);
 float max86141_ma(uint8_t pa);
 int max86141_read(max86141_chip_t *c, uint8_t reg, uint8_t *v);
 int max86141_write(max86141_chip_t *c, uint8_t reg, uint8_t v);

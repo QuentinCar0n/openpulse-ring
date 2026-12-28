@@ -34,6 +34,19 @@ def main():
     for d, g in zip(m.base(m.EXPECTED), m.base(m.HIGH)):
         row(d.name, f"{d.uw:.1f}", f"{g.uw:.1f}", d.kind)
     ref = m.CELLS[3]
+    print("\n### Light for a clean pulse\n")
+    head("Light", "Pulse, part of the light", "Noise allowed, of the pulse", "Flash, us", "At the photodiode, nA", "LED, mA, expected", "high")
+    f, x = m.FINGER, m.cheapest(m.FINGER.ir, m.NOISE["ir"])
+    for name, k, flash, noise in (("infrared", "ir", x, 1), ("red", "red", max(x, m.cheapest(f.red, m.NOISE["red"])), 1), ("green", "green", m.GREEN_FLASH, 1), ("green, sport", "green", m.GREEN_FLASH, 0.5)):
+        pulse, n = getattr(f, k), m.NOISE[k] * noise
+        row(name, f"{100 * pulse:g} %", f"{100 * n:g} %", flash, f"{m.need_na(flash, pulse, n):.0f}", *(f"{m.led_ma(flash, pulse, n, getattr(a, k + '_na')):.0f}" for a in (m.EXPECTED, m.HIGH)))
+    print(f"\n### Rich plan with a stronger or a weaker pulse, {ref.name}\n")
+    head("Infrared pulse", "Red pulse", "Flash, us", "Infrared LED, mA, expected / high", "Average, uW", "Days, expected / high")
+    for ir in (0.02, 0.01, 0.005, 0.003):
+        g = m.Finger(red=ir / 2, ir=ir)
+        flash = m.cheapest(ir, m.NOISE["ir"])
+        row(f"{100 * ir:g} %", f"{50 * ir:g} %", flash, " / ".join(f"{m.led_ma(flash, ir, m.NOISE['ir'], a.ir_na):.0f}" for a in (m.EXPECTED, m.HIGH)),
+            " / ".join(f"{m.average_uw(m.RICH, a, g):.0f}" for a in (m.EXPECTED, m.HIGH)), " / ".join(f"{m.days(ref, m.RICH, a, g):.1f}" for a in (m.EXPECTED, m.HIGH)))
     print(f"\n### Average and battery life with {ref.name}, {ref.mah} mAh\n")
     head("Profile", "Average, uW, expected / high", "uA at 3.6 V", "Days, expected", "Days, high case")
     for p in m.PROFILES:

@@ -41,6 +41,7 @@ class Plan:
     hz: int
     chips: int
     slots: List[Tuple[int, str]]  # chip that lights, and its LED
+    flash_us: Optional[int] = None  # length of a flash. None in recordings from before this was stored
 
 
 @dataclass
@@ -125,8 +126,9 @@ def decode(f: Frame) -> Optional[Record]:
             return Info(struct.unpack_from("<H", p)[0], p[2:].decode("utf-8", "replace"))
         if f.type == PLAN:
             hz, chips, slots = p[:3]
-            _size(p, 3 + 2 * slots)
-            return Plan(hz, chips, [(p[3 + 2 * s], LEDS[p[4 + 2 * s]]) for s in range(slots)])
+            new = len(p) == 4 + 2 * slots
+            _size(p, 3 + 2 * slots + new)
+            return Plan(hz, chips, [(p[3 + 2 * s], LEDS[p[4 + 2 * s]]) for s in range(slots)], p[-1] if new else None)
         if f.type == LIGHT:
             first, count, slots, chips = struct.unpack_from("<IBBB", p)
             pa, paths = p[7:13], slots * chips * 2

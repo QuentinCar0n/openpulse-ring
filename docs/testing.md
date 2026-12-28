@@ -23,11 +23,27 @@ Error of RMSSD over 40 artificial minutes with different heart rates:
 
 | Light samples per second | No noise, typical (root mean square) / largest | Noise of 3 % of the pulse |
 |---|---|---|
-| 25 | 0.39 / 0.81 ms | 0.69 / 1.60 ms |
-| 50 | 0.12 / 0.52 ms | 0.46 / 1.07 ms |
-| 100 | 0.08 / 0.48 ms | 1.20 / 2.37 ms |
+| 25 | 0.49 / 1.17 ms | 1.28 / 2.80 ms |
+| 50 | 0.10 / 0.23 ms | 1.23 / 2.23 ms |
+| 100 | 0.09 / 0.53 ms | 2.93 / 7.12 ms |
 
 100 Hz is worse with noise because the beat finder smooths over fewer milliseconds there. The interesting line is the first: 25 Hz may be enough, and the battery calculation counts on it. Real fingers must confirm it.
+
+**Corrected:** earlier versions of this table called a noise of 3 % at most "3 %". It is now 3 % root mean square, like everywhere else, and the errors are about twice as large.
+
+## Light and noise, simulated
+
+The simulated light chip has the noise that the datasheet shows. The driver chooses flash and current, then the test measures the noise at the photodiode that counts. Asked for: 3 % of the pulse.
+
+| Pulse, part of the light | Flash | Noise at the near photodiode | Noise at the far photodiode |
+|---|---|---|---|
+| 3 % | 29 us | 3.3 % | 3.0 % |
+| 2 % | 29 us | 2.9 % | 3.0 % |
+| 1 % | 29 us | 2.9 % | 2.9 % |
+| 0.5 % | 59 us | 3.3 % | 3.5 % |
+| 0.3 % | 59 us | 3.1 % | **5.7 %**, because the near photodiode reaches its limit |
+
+The far photodiode gets a tenth of the light here. That is an assumption. Skin, movement and daylight add noise that no simulation here contains.
 
 ## Planted faults
 
@@ -49,6 +65,9 @@ The datasheets leave these open, or a mistake would be costly.
 | Does the TMP119 show 01 as its mode after a single measurement? | Read register 0x01 |
 | What does a supply dip do? | Drop the supply for 10 ms. Expect one `LOST` |
 | **How much current does each mode of `ringcalc` take?** | Power profiler, one mode at a time |
-| **Which LED current gives a clean pulse?** | Five fingers, start with a low `max_ma` |
+| **How much light reaches each photodiode, per mA?** The battery calculation assumes 10 nA for green at 30 degrees, 40 nA for red and infrared at 60 degrees | Five fingers, start with a low `max_ma`. Light divided by current is in every recording |
+| **How large is the pulse at each photodiode?** Assumed: 2 % green, 0.5 % red, 1 % infrared | `beats_share()` on a still, warm hand and on a cold one |
+| Is the noise of the chip as low as its curve says? | Steady LED on a white card, 743 nA, flash of 29 us: expect 224 pA root mean square |
+| Does green still get its full current from 3.3 V at 30 mA? | Oscilloscope on the LED driver pin |
 
 Then open a bench report, also when all is well.

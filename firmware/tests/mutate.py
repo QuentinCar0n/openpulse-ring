@@ -8,19 +8,25 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAULTS = {
     "max86141": [
-        ("0xC0)", "0x40)"), ("0x2B)); /* 16", "0x2F)); /* 16"), ("SEQ_NO_LIGHT = 0xA", "SEQ_NO_LIGHT = 0x9"),
+        ("0xC0)", "0x40)"), ("0x28 | p->flash", "0x2C | p->flash"), ("0x28 | p->flash", "0x2B"), ("SEQ_NO_LIGHT = 0xA", "SEQ_NO_LIGHT = 0x9"),
         ("TRY(set(c, LED4_PA, 0));", "TRY(set(c, LED4_PA, 40));"), ("i ? 6 : p->ext_clock ? 8 : 7", "i ? 2 : p->ext_clock ? 8 : 7"),
         ("(ch ? 6 : 0)", "(ch ? 5 : 0)"), ("i ? 0 : A_FULL", "A_FULL"), ("b2 << 4 | b1", "b1 << 4 | b2"),
         ("for (int i = d->chips - 1; i >= 0; i--)", "for (int i = 0; i < d->chips; i++)"),
         ("if (lost || cnt[i] > FIFO_ITEMS)", "if (cnt[i] > FIFO_ITEMS)"),
         ("if (m < n || m - n > per)", "n = m < n ? m : n; if (m - n > per)"),
         ("r->settling = d->changing && r->n >= d->settle_from;", "r->settling = false;"),
-        ("(uint32_t)items_per_round(d) + 2;", "(uint32_t)items_per_round(d) - 1;"), ("want > top ? top", "want > top ? 255"),
+        ("(uint32_t)items_per_round(d) + 2;", "(uint32_t)items_per_round(d) - 1;"), ("want > (float)top ? top", "want > (float)top ? 255"),
         ("if (id != 0x25)", "if (0)"), ("return got == v ? MAX86141_OK : MAX86141_BUS;", "return MAX86141_OK;"),
         ("TRY(set(c, RANGE1, 0x15));", "TRY(set(c, RANGE1, 0x3F));"), ("0x04 | FLUSH", "0x04"), ("(b[0] & 7) << 16", "(b[0] & 3) << 16"),
         ("(uint8_t)(p->rate << 3)", "(uint8_t)(p->rate << 3 | 1)"), ("if (st != LP_MODE)", "if (0)"),
         ("mark_rounds(d) : 1) - 1", "mark_rounds(d) : 1)"),
         ("    memcpy(d->pa, d->next_pa, sizeof d->pa);\n    d->changing = false;\n    for", "    for"),
+        ("-20 * log10f", "-10 * log10f"), ("72.4f", "76.4f"), ("{43.8f", "{53.8f"), ("na < MAX86141_MOST_NA ? na : MAX86141_MOST_NA", "na"),
+        ("!(pulse > 0 && pulse <= 1) || ", ""), (" || !(noise > 0 && noise <= 1)", ""), ("if (!flash_ok(flash) || ", "if ("), ("if (cost < least)", "if (cost > least)"),
+        ("if (!flash_ok(p->flash))", "if (0)"), ("!light_ok(p->light_na[p->slot[s].led - 1])", "0"), ("p->slot[s].led != MAX86141_DARK && !light_ok", "!light_ok"),
+        ("own[0] < own[1] ? own[0] : own[1]", "own[0]"), ("!d->plan.far[led - 1] ? top", "1 ? top"), ("|| !light_ok(light_na))", ")"), ("if (full > 0.75f)", "if (0)"),
+        ("if (got < 1 && full >= 0.35f)", "if (0)"), ("return k < most ? k : most;", "return k;"), ("got >= 0.8f && got <= 1.25f", "got >= 0.5f && got <= 2.0f"),
+        ("    memset(d->aimed, 0, sizeof d->aimed);\n    if (!any)", "    if (!any)"), ("led < MAX86141_LED1 || led > MAX86141_LED3 || ", ""),
     ],
     "lis2dux12": [
         ("ID = 0x47", "ID = 0x44"), ("if (i == 50)", "if (0)"), ("0.061f", "0.122f"), ("d->head + MARK - 1", "d->head + MARK"),
@@ -42,6 +48,8 @@ FAULTS = {
         ("0.5f * (a - c) / bend", "0"), ("0.5f * top[w / 2]", "0.02f * top[w / 2]"), ("SHORTEST 0.30f", "SHORTEST 0.05f"), ("if (b > last)", "if (0)"),
         ("0.2f * x[2]", "9 * x[2]"), ("&& good(at, n, i + 1)", ""), ("!isfinite(light[i])", "0"), ("if (found == cap)", "if (0)"),
         ("from + 5 > n - 1 ? n - 6 : from", "from"), ("pairs < MIN_PAIRS", "pairs < 0"), ("n < MIN_PAIRS + 2", "0"), ("if (!(limit > 0))", "if (0)"),
+        ("- drift * (float)(i - middle)", ""), ("i <= middle && x > high", "x > high && 0"), ("middle + reach > n - 2 || ", ""), ("before < 0 || middle - reach < 1 ||", ""),
+        ("share[kept / 2]", "share[kept - 1]"), ("if (high > 0)", "if (1)"), ("k = 1; k + 1 < count", "k = 1; k < count"),
     ],
     "oxygen": [
         ("same > 0 ? same : 0", "1"), ("sqrtf(rr / ii)", "sqrtf(ii / rr)"), ("return same > 0;", "return true;"), ("ri / sqrtf(rr * ii)", "fabsf(ri) / sqrtf(rr * ii)"),
@@ -67,7 +75,7 @@ FAULTS = {
         ("            continue; /* a damaged length", "            break; /* a damaged length"), ("(uint16_t)s[i].xyz[a], 2)", "(uint16_t)s[i].xyz[a], 1)"),
         ("s[i].n != s[0].n + (uint32_t)i", "0"), ("le(p, 0x8000, 2);", "le(p, 0, 2);"), ("return v >= low && v <= high;", "return v <= high;"),
         ("return v >= low && v <= high;", "return v >= low;"), ("field(b + 8, m->ratio_thousandths", "field(b + 6, m->ratio_thousandths"),
-        ("b[14] = m->flags", "b[14] = 0"), ("1 + 16u * (unsigned)count))\n", "16u * (unsigned)count))\n"),
+        ("b[14] = m->flags", "b[14] = 0"), ("*b = (uint8_t)max86141_flash_us(p->flash);", "*b = 0;"), ("4 + 2u * p->slots))\n", "3 + 2u * p->slots))\n"), ("1 + 16u * (unsigned)count))\n", "16u * (unsigned)count))\n"),
     ],
     "record:pack": [
         ("*at | m : *at & ~m", "*at | m : *at"), ("2 * (uint32_t)-d - 1", "2 * (uint32_t)-d"),
@@ -112,6 +120,8 @@ missed = total = 0
 for module, faults in FAULTS.items():
     if sys.argv[1:] and module.split(":")[-1] not in sys.argv[1:]:
         continue
+    if noticed(module, "", ""):
+        sys.exit(f"{module}: the tests fail without any planted fault, so they prove nothing")
     for old, new in faults:
         total += 1
         ok = noticed(module, old, new)

@@ -22,7 +22,7 @@ File extension: `.opb`. A recording is a row of frames. All numbers are little-e
 | Type | Name | Content |
 |---|---|---|
 | 1 | info | u16 board number, then the firmware version as UTF-8 |
-| 2 | plan | u8 rounds per second, u8 chips, u8 slots. For each slot: u8 chip that lights, u8 LED (0 = dark) |
+| 2 | plan | u8 rounds per second, u8 chips, u8 slots. For each slot: u8 chip that lights, u8 LED (0 = dark). Then u8 length of a flash in microseconds: 29, 59 or 117. Older recordings end before this byte |
 | 3 | light | See below |
 | 4 | motion | u32 first sample, u8 count, u8 samples per second, u8 range in g. Then i16 x, y, z per sample |
 | 5 | temperature | i16, hundredths of a degree Celsius |
@@ -92,11 +92,12 @@ A writer holds at most 250 rounds and 800 values in one light frame. That always
 
 | Artificial signal at 25 Hz, frame included | Bits per value | Not packed |
 |---|---|---|
-| Light at rest, as bright as the battery plan assumes | 7.4 | 24 |
-| Light at rest, twelve times brighter | 10.6 | 24 |
-| Light while moving | 8.6 | 24 |
+| Infrared at rest, as bright as the battery plan asks for | 9.5 | 24 |
+| Infrared at rest, up to 55 % of full scale | 11.0 | 24 |
+| Green while moving | 6.6 | 24 |
+| Infrared while moving | 10.9 | 24 |
 | Motion, still | 5.4 | 16 |
-| Motion, walking | 11.6 | 16 |
+| Motion, walking | 11.7 | 16 |
 
 Real fingers will need more or fewer. Nobody has measured it.
 

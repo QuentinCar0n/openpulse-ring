@@ -6,20 +6,20 @@
 
 1. A cell that is on sale fits into a band of 6.09 x 2.28 mm: 4.5 x 1.4 x 31.9 mm, 11.5 mAh. Size 6 takes only 9.4 mAh and size 7 only 10.4 mAh.
 2. It allows 34 uA on average for 12 days, and 27 uA for 15 days.
-3. The rich plan, which is the default, needs 40 uA, or 64 uA in the high case. **The target is not reached: 10 days, or 6.**
-4. The normal plan, without raw data, reaches 12 days, or 7 in the high case. The saving plan reaches 16, or 10.
+3. The rich plan, which is the default, needs 49 uA, or 82 uA in the high case. **The target is not reached: 8 days, or 4.**
+4. The normal plan, without raw data, reaches 9 days, or 5 in the high case. The saving plan reaches 14, or 8.
 5. A band that is 1.5 mm wider holds almost twice the energy.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/power-dark.svg">
-  <img alt="Average power by use: always on 71, infrared while still 30, red and infrared 17, sport 10, keeping raw data 9, green while moving 5 microwatts" src="pictures/power-light.svg">
+  <img alt="Average power by use: always on 71, infrared while still 50, red and infrared 18, sport 17, keeping raw data 10, green while moving 9 microwatts" src="pictures/power-light.svg">
 </picture>
 
 ## Three plans
 
 | Plan | Hand still, day and night | Moving | Sport | Red with infrared | Raw data |
 |---|---|---|---|---|---|
-| **Rich**, the default | infrared without a break | green, 30 s every 5 min | 30 min | 15 % of the still time, 2 h a day | kept, 6 MB a day |
+| **Rich**, the default | infrared without a break | green, 30 s every 5 min | 30 min | 15 % of the still time, 2 h a day | kept, 7 MB a day |
 | Normal | infrared without a break | green, 30 s every 5 min | 30 min | 5 % of the still time | minutes only |
 | Saver | infrared, half of the time | green, 30 s every 15 min | none | none | minutes only |
 
@@ -34,18 +34,30 @@ The firmware uses the same windows, in [`duty.c`](../firmware/src/duty.c). The s
 
 ## Raw data
 
-- **Packing.** [`record`](../firmware/include/record.h) packs light and motion without loss. On artificial signals it needs 7.4 bits a value for light at rest and 8.6 while moving, instead of 24. The calculation counts with 8 and 11. Raw movement is kept only while something moves. See the [format](record-format.md#packed-light-and-motion).
+- **Packing.** [`record`](../firmware/include/record.h) packs light and motion without loss. On artificial signals it needs 9.5 bits a value for infrared at rest and 6.6 for green while moving, instead of 24. The calculation counts with 10 and 11. Raw movement is kept only while something moves. See the [format](record-format.md#packed-light-and-motion).
 - **Sending.** Raw data leaves while the ring is on its charger. Sending it every day from the cell would cost about one day of battery life.
-- **Memory.** With the minutes, 32 MB hold 4 to 5 days. The battery lasts longer, so without a charger for that time the ring sends a part by radio or drops the oldest raw data. Minutes are never dropped.
+- **Memory.** 32 MB hold 4.6 days of raw data, or 3.7 days next to 250 days of minutes. The battery lasts longer, so without a charger for that time the ring sends a part by radio or drops the oldest raw data. Minutes are never dropped.
+
+## How much light
+
+More light costs battery. Less light drowns the pulse in the noise of the light chip. So the driver asks for just enough, and the calculation uses the same table and the same rule. A test compares them.
+
+- **Beats: noise of 3 % of the pulse.** In simulation the time between beats is then right to 1.3 ms of RMSSD. At 5 % the error doubles, at 8 % it is four times as large.
+- **Red: 6 %.** The ratio of red to infrared averages a minute. In simulation this noise shifts it by 1.4 %.
+- **Noise of the chip:** read from the curve in the MAX86141 datasheet, page 8.
+- **Which photodiode counts?** Green: the near one, 30 degrees from the lamp. Red and infrared: the far one, 60 degrees away, where published work finds the cleaner pulse. It gets far less light, and that costs battery.
+- **Flash length:** 29 us for infrared and red, 117 us for green. The chip has one length for all flashes of a plan. When the pulse is weak, the driver changes to 59 or 117 us, which is then cheaper.
+- **The size of the pulse is measured on the finger** after each good minute at rest, and the light follows.
+
+3 % of the scale, as we counted before, is **too little** at the far photodiode: with a pulse of 1 % the noise would be about 4.5 % of the pulse. It takes 4.7 % of the scale, 764 nA.
+
+A finger with a weak pulse, for example a cold one, costs much more. The table below shows it. With a pulse of 0.3 % the noise goal cannot be reached at the far photodiode at all.
+
+**A way to save:** if the near photodiode is good enough on a still hand, red and infrared need a tenth of the current. That would give 11 days, or 6 in the high case. Only a finger can tell.
 
 ## What the firmware does not do yet
 
-The calculation is ahead of the light driver in two points. **Until both are written, the ring would draw more than this page says.**
-
-- **Short flashes.** The driver always uses flashes of 117 us. The calculation counts with 29 us for infrared.
-- **Little light.** The driver raises the LED current until the light fills 35 to 75 % of the scale, or until `max_ma`. The calculation assumes just enough light for a clean pulse, which fills about 3 %. Too much light also makes raw data about 40 % larger.
-
-Writing raw data into the memory chip, and sending it on the charger, are not written either.
+Writing raw data into the memory chip, and sending it on the charger.
 
 ## Corrected on 27 December 2026
 
@@ -55,13 +67,22 @@ Earlier versions of this page were wrong in three points:
 - The motion chip was counted at 3 uA in the saving plan, and the specification gave that value for 25 Hz. Its datasheet gives 3 uA for 1.6 Hz only. Now 6.5 uA in every plan.
 - Infrared by day was missing. The firmware switches to it when the hand is still, day or night.
 
-At the same time the plan changed: 25 Hz instead of 50 at night and in sport, and flashes of 29 us instead of 117, which need two thirds of the energy for the same noise.
+At the same time the plan changed: 25 Hz instead of 50 at night and in sport, and shorter flashes for infrared.
+
+**Corrected a second time, when the light driver was written.** The page then said 10 days, or 6. That was too good:
+
+- The noise of the chip was taken from one line of its table and a formula. Its published curve shows 1.6 times as much at the light level of the plan.
+- The light chip itself draws up to 1.8 times as much with long flashes.
+- The LED needs 12 us to settle, not 4. The datasheet shows that ambient light leaks in with less.
+- Red and infrared were counted with different flash lengths in one plan. The chip cannot do that.
 
 ## What decides the result
 
-- **LED current.** Expected: green 10 mA, infrared 5 mA, red 10 mA. High case: twice that. Nobody has measured what this ring needs.
+- **Light that reaches the photodiode.** Expected, for each mA in the LED: green 10 nA, red and infrared 40 nA. High case: half of that. Nobody has measured it in this ring.
+- **Size of the pulse.** 2 % of the light in green, 0.5 % in red, 1 % in infrared. All assumptions.
+- **LED supply.** Counted at 3.3 V. Green at 30 mA may need more.
 - **Room inside.** Walls of 0.30 mm, glue of 0.05 mm, 8 % for swelling, 28 mm of arc for the board. All assumptions. The board is filled to 52 %, which is very dense.
-- **Always on.** Half of the total. Processor, charger, protection, motion and radio have to be measured first.
+- **Always on.** 40 % of the total. Processor, charger, protection, motion and radio have to be measured first.
 - **Usable part of the cell.** 85 %, or 75 % in the high case.
 
 All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datasheet), C (calculated) or A (assumption).
@@ -100,11 +121,11 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | Use | Hours a day | While running, uW, expected | high | Day average, uW, expected | high |
 | --- | --- | --- | --- | --- | --- |
 | always on | 24.00 | 71 | 90 | 71.0 | 89.8 |
-| still: infrared | 11.90 | 60 | 113 | 29.8 | 55.8 |
-| still: red and infrared | 2.10 | 194 | 379 | 17.0 | 33.2 |
-| moving: green, 30 s every 5 min | 0.95 | 134 | 267 | 5.3 | 10.6 |
-| sport: two green flashes | 0.50 | 493 | 997 | 10.3 | 20.8 |
-| keeping raw data | 24.00 | 9 | 19 | 9.1 | 18.9 |
+| still: infrared | 11.90 | 101 | 196 | 50.1 | 97.0 |
+| still: red and infrared | 2.10 | 202 | 391 | 17.7 | 34.2 |
+| moving: green, 30 s every 5 min | 0.95 | 221 | 437 | 8.8 | 17.3 |
+| sport: two green flashes | 0.50 | 838 | 1689 | 17.5 | 35.2 |
+| keeping raw data | 24.00 | 10 | 21 | 10.2 | 21.0 |
 
 ### What 'always on' is made of, uW
 
@@ -120,60 +141,78 @@ All inputs are in [`model.py`](../tools/ringcalc/model.py), each marked D (datas
 | skin temperature, four times a minute | 1.6 | 1.7 | C |
 | Bluetooth | 8.0 | 16.0 | A |
 
+### Light for a clean pulse
+
+| Light | Pulse, part of the light | Noise allowed, of the pulse | Flash, us | At the photodiode, nA | LED, mA, expected | high |
+| --- | --- | --- | --- | --- | --- | --- |
+| infrared | 1 % | 3 % | 29 | 764 | 19 | 38 |
+| red | 0.5 % | 6 % | 29 | 764 | 19 | 38 |
+| green | 2 % | 3 % | 117 | 148 | 15 | 30 |
+| green, sport | 2 % | 1.5 % | 117 | 311 | 31 | 62 |
+
+### Rich plan with a stronger or a weaker pulse, GRP140432
+
+| Infrared pulse | Red pulse | Flash, us | Infrared LED, mA, expected / high | Average, uW | Days, expected / high |
+| --- | --- | --- | --- | --- | --- |
+| 2 % | 1 % | 29 | 8 / 17 | 147 / 236 | 10.0 / 5.5 |
+| 1 % | 0.5 % | 29 | 19 / 38 | 175 / 295 | 8.4 / 4.4 |
+| 0.5 % | 0.25 % | 59 | 29 / 57 | 256 / 461 | 5.7 / 2.8 |
+| 0.3 % | 0.15 % | 59 | 62 / 62 | 406 / 483 | 3.6 / 2.7 |
+
 ### Average and battery life with GRP140432, 11.5 mAh
 
 | Profile | Average, uW, expected / high | uA at 3.6 V | Days, expected | Days, high case |
 | --- | --- | --- | --- | --- |
-| rich | 142 / 229 | 40 / 64 | 10.3 | 5.7 |
-| normal | 126 / 195 | 35 / 54 | 11.7 | 6.7 |
-| saver | 90 / 126 | 25 / 35 | 16.2 | 10.2 |
+| rich | 175 / 295 | 49 / 82 | 8.4 | 4.4 |
+| normal | 159 / 262 | 44 / 73 | 9.2 | 4.9 |
+| saver | 104 / 153 | 29 / 42 | 14.2 | 8.5 |
 
 ### Days by size at 6.09 x 2.28 mm, expected / high
 
 | US size | Cell | rich | normal | saver |
 | --- | --- | --- | --- | --- |
-| 6 | GRP140428, 9.4 mAh | 8.4 / 4.6 | 9.5 / 5.4 | 13.3 / 8.4 |
-| 6 | made to measure, 9.7 mAh | 8.7 / 4.8 | 9.9 / 5.6 | 13.7 / 8.6 |
-| 7 | GRP140430, 10.4 mAh | 9.3 / 5.1 | 10.6 / 6.0 | 14.7 / 9.3 |
-| 7 | made to measure, 11.1 mAh | 9.9 / 5.4 | 11.2 / 6.4 | 15.6 / 9.8 |
-| 8 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 8 | made to measure, 12.4 mAh | 11.1 / 6.1 | 12.6 / 7.2 | 17.5 / 11.1 |
-| 9 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 9 | made to measure, 13.8 mAh | 12.3 / 6.8 | 14.0 / 8.0 | 19.4 / 12.3 |
-| 10 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 10 | made to measure, 15.1 mAh | 13.5 / 7.4 | 15.3 / 8.7 | 21.3 / 13.5 |
-| 11 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 11 | made to measure, 16.5 mAh | 14.7 / 8.1 | 16.7 / 9.5 | 23.2 / 14.7 |
-| 12 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 12 | made to measure, 17.8 mAh | 15.9 / 8.8 | 18.1 / 10.3 | 25.1 / 15.9 |
-| 13 | GRP140432, 11.5 mAh | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 13 | made to measure, 19.2 mAh | 17.1 / 9.4 | 19.5 / 11.1 | 27.0 / 17.1 |
+| 6 | GRP140428, 9.4 mAh | 6.8 / 3.6 | 7.5 / 4.0 | 11.6 / 6.9 |
+| 6 | made to measure, 9.7 mAh | 7.1 / 3.7 | 7.8 / 4.2 | 11.9 / 7.1 |
+| 7 | GRP140430, 10.4 mAh | 7.6 / 4.0 | 8.3 / 4.5 | 12.8 / 7.7 |
+| 7 | made to measure, 11.1 mAh | 8.0 / 4.2 | 8.9 / 4.7 | 13.6 / 8.1 |
+| 8 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 8 | made to measure, 12.4 mAh | 9.0 / 4.7 | 9.9 / 5.3 | 15.3 / 9.1 |
+| 9 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 9 | made to measure, 13.8 mAh | 10.0 / 5.3 | 11.0 / 5.9 | 16.9 / 10.1 |
+| 10 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 10 | made to measure, 15.1 mAh | 11.0 / 5.8 | 12.1 / 6.5 | 18.6 / 11.1 |
+| 11 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 11 | made to measure, 16.5 mAh | 12.0 / 6.3 | 13.2 / 7.1 | 20.3 / 12.1 |
+| 12 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 12 | made to measure, 17.8 mAh | 13.0 / 6.8 | 14.3 / 7.6 | 21.9 / 13.1 |
+| 13 | GRP140432, 11.5 mAh | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 13 | made to measure, 19.2 mAh | 13.9 / 7.3 | 15.4 / 8.2 | 23.6 / 14.1 |
 
 ### Compromises, size 10, expected / high
 
 | Band, mm | Best listed cell | mAh | rich, days | normal, days | saver, days |
 | --- | --- | --- | --- | --- | --- |
-| 6.09 x 2.28 | GRP140432 | 11.5 | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 6.09 x 2.65 | GRP140432 | 11.5 | 10.3 / 5.7 | 11.7 / 6.7 | 16.2 / 10.2 |
-| 7.1 x 2.35 | GRP1606024 | 14 | 12.9 / 7.1 | 14.6 / 8.3 | 20.3 / 12.8 |
-| 7.6 x 2.35 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 8.1 x 2.35 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 8.1 x 2.45 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 8.1 x 2.65 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 6.09 x 2.28 | GRP140432 | 11.5 | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 6.09 x 2.65 | GRP140432 | 11.5 | 8.4 / 4.4 | 9.2 / 4.9 | 14.2 / 8.5 |
+| 7.1 x 2.35 | GRP1606024 | 14 | 10.5 / 5.5 | 11.5 / 6.2 | 17.7 / 10.6 |
+| 7.6 x 2.35 | GRP1606027 | 21 | 16.3 / 8.6 | 18.0 / 9.6 | 27.7 / 16.5 |
+| 8.1 x 2.35 | GRP1606027 | 21 | 16.3 / 8.6 | 18.0 / 9.6 | 27.7 / 16.5 |
+| 8.1 x 2.45 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 8.1 x 2.65 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
 
 ### Stage A, 8.5 x 3.0 mm with thicker walls, expected / high
 
 | US size | Cell | mAh | rich, days | normal, days | saver, days |
 | --- | --- | --- | --- | --- | --- |
-| 6 | GRP1606027 | 21 | 20.1 / 11.0 | 22.8 / 13.0 | 31.7 / 20.0 |
-| 7 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 8 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 9 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 10 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 11 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 12 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
-| 13 | GRP1607030 | 27 | 25.5 / 14.0 | 28.9 / 16.5 | 40.2 / 25.4 |
+| 6 | GRP1606027 | 21 | 16.3 / 8.6 | 18.0 / 9.6 | 27.7 / 16.5 |
+| 7 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 8 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 9 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 10 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 11 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 12 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
+| 13 | GRP1607030 | 27 | 20.7 / 10.9 | 22.8 / 12.2 | 35.1 / 21.0 |
 
-Raw data of the plan 'rich': 6.3 MB a day, so 5.1 days in 32 MB.
+Raw data of the plan 'rich': 7.0 MB a day, so 4.6 days in 32 MB.
 
 Board arc from the part list: 27.7 mm at 5.0 mm width, 21.2 mm at 7.0 mm; 28 mm is reserved.

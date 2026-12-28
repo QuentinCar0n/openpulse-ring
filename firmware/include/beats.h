@@ -17,3 +17,6 @@ typedef struct {
 int beats_find(const float *light, int n, float hz, float *at, int cap);
 /* False with fewer than 20 good pairs of neighbouring intervals: about half a minute at rest */
 bool beats_hrv(const float *at, int n, hrv_t *out);
+/* Size of the pulse: the part of the light that a typical beat takes away, 0.01 = 1 %. Same light as for beats_find(), and the beats that
+ * it found. 0 with fewer than three beats. Tells max86141_need() how much light is enough */
+float beats_share(const float *light, int n, float hz, const float *at, int count);

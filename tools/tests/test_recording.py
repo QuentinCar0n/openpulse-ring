@@ -34,6 +34,15 @@ class Recording(unittest.TestCase):
         cls.path = FIRMWARE / "build/demo.opb"
         cls.data = cls.path.read_bytes()
 
+    def test_plan_with_and_without_flash_length(self):
+        old = record.Frame(record.PLAN, 0, 0, bytes([25, 1, 2, 0, 2, 0, 3]), 0)
+        self.assertIsNone(record.decode(old).flash_us)
+        new = record.decode(record.Frame(record.PLAN, 0, 0, old.payload + bytes([59]), 0))
+        self.assertEqual((new.hz, len(new.slots), new.flash_us), (25, 2, 59))
+        for bad in (old.payload[:-1], old.payload + bytes([59, 0])):
+            with self.assertRaises(ValueError):
+                record.decode(record.Frame(record.PLAN, 0, 0, bad, 0))
+
     def test_c_writer_and_python_reader_agree(self):
         s = openpulse.summarize(self.data)
         self.assertTrue(s.clean)

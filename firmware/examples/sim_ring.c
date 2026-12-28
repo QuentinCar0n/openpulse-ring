@@ -32,6 +32,13 @@ static int got;
 static pulse_t pulse;
 static float g_now[3] = {0, 0, 1};
 static duty_mode_t mode = DUTY_DARK;
+/* How much light? As much as keeps the noise of the chip at this part of the pulse. Beats need 3 %. The red ratio averages a whole
+ * minute: 6 % shifts it by about 1 % in simulation. The size of the pulse is a guess until the first good window has measured it. */
+static const float allowed_noise[3] = {0.03f, 0.06f, 0.03f};
+static float pulse_size[3] = {0.02f, 0.005f, 0.01f};
+static double flash_ma[3];
+static long flashes[3];
+static float light_for(int colour) { return max86141_need(plan.flash, pulse_size[colour], allowed_noise[colour]); }
 static record_minute_t minute;
 static double now;
 
@@ -72,11 +79,18 @@ static void judge(duty_mode_t was) {
         static float at[BEATS_MAX];
         hrv_t v;
         const float *infrared = was == DUTY_REST ? first : second;
-        if (beats_hrv(at, beats_find(infrared, got, hz, at, BEATS_MAX), &v) && v.kept > 0.8f)
-            minute.bpm_tenths = (int32_t)(10 * v.bpm + 0.5f), minute.confidence = (int32_t)(100 * v.kept), minute.rmssd_tenths = (int32_t)(10 * v.rmssd_ms + 0.5f);
+        int found = beats_find(infrared, got, hz, at, BEATS_MAX);
+        bool seen = false;
+        if (beats_hrv(at, found, &v) && v.kept > 0.8f)
+            minute.bpm_tenths = (int32_t)(10 * v.bpm + 0.5f), minute.confidence = (int32_t)(100 * v.kept), minute.rmssd_tenths = (int32_t)(10 * v.rmssd_ms + 0.5f), seen = true;
+        if (seen) {
+            float size = beats_share(infrared, got, hz, at, found);
+            pulse_size[INFRARED] = size < 0.002f ? 0.002f : size > 0.03f ? 0.03f : size;
+            need(max86141_aim(&light, MAX86141_LED3, light_for(INFRARED)) == 0, "aim"); /* the next max86141_agc() follows */
+        }
         oxygen_t o;
         if (was == DUTY_OXYGEN && oxygen_ratio(first, second, got, hz, &o) && o.quality > 0.9f)
-            minute.ratio_thousandths = (int32_t)(1000 * o.ratio + 0.5f);
+            minute.ratio_thousandths = (int32_t)(1000 * o.ratio + 0.5f), pulse_size[RED] = o.ratio * pulse_size[INFRARED];
     }
     got = 0;
 }
@@ -103,8 +117,12 @@ static void read_light(int64_t irq_us) {
             continue;
         }
         float x[2] = {0};
-        for (int s = 0; s < plan.slots; s++) /* both photodiodes see the same blood */
-            x[s] = (float)(r.light[s][0][0] + r.light[s][0][1]) / max86141_ma(r.pa[0][plan.slot[s].led - 1]);
+        for (int s = 0; s < plan.slots; s++) { /* green: the near photodiode, 30 degrees away. Red and infrared: the far one, 60 degrees */
+            int l = plan.slot[s].led - 1;
+            const uint32_t *v = r.light[s][0];
+            x[s] = (float)(plan.far[l] == (v[0] < v[1]) ? v[0] : v[1]) / max86141_ma(r.pa[0][l]);
+            flash_ma[l] += (double)max86141_ma(r.pa[0][l]), flashes[l]++;
+        }
         first[got] = x[0], second[got] = x[1], got++;
         if (mode == DUTY_DAY)
             pulse_push(&pulse, x, g_now);
@@ -112,7 +130,7 @@ static void read_light(int64_t irq_us) {
     need(max86141_agc(&light) >= 0, "light current");
 }
 static void change(duty_mode_t to) {
-    static float known_ma[3] = {10, 10, 10}; /* the last good currents: the next window starts right */
+    static float known_ma[3] = {15, 18, 18}; /* the last good currents: the next window starts right */
     if (mode != DUTY_DARK) {
         read_light(0);
         for (int l = 0; l < 3; l++)
@@ -125,11 +143,18 @@ static void change(duty_mode_t to) {
     if (to == DUTY_DARK)
         return;
     plan = (max86141_plan_t){.rate = MAX86141_25HZ, .slots = 1, .slot = {{0, MAX86141_LED1}},
-        .start_ma = {known_ma[0], known_ma[1], known_ma[2]}, .max_ma = {40, 40, 40}, .diode_pf = {50, 50}};
+        .start_ma = {known_ma[0], known_ma[1], known_ma[2]}, .max_ma = {40, 40, 40}, .diode_pf = {50, 50},
+        .flash = MAX86141_117US, .far = {[RED] = true, [INFRARED] = true}}; /* green: long, because short flashes would need more current than its supply can push */
     if (to == DUTY_REST)
-        plan.slot[0].led = MAX86141_LED3;
+        plan.slot[0].led = MAX86141_LED3, plan.flash = max86141_flash(pulse_size[INFRARED], allowed_noise[INFRARED]);
     if (to == DUTY_OXYGEN)
+        {
         plan.slots = 2, plan.slot[0].led = MAX86141_LED2, plan.slot[1].led = MAX86141_LED3;
+        max86141_flash_t a = max86141_flash(pulse_size[INFRARED], allowed_noise[INFRARED]), b = max86141_flash(pulse_size[RED], allowed_noise[RED]);
+        plan.flash = a > b ? a : b; /* one length for both */
+    }
+    for (int l = 0; l < 3; l++)
+        plan.light_na[l] = light_for(l);
     need(max86141_start(&light, &plan) == 0 && record_light_begin(&held, plan.slots, 1), "light start");
     clockfit_init(&light_clock, (double)max86141_hz(plan.rate), .05);
     pulse_init(&pulse, 1);
@@ -178,7 +203,8 @@ int main(int argc, char **argv) {
     w.id = 0x25, w.stuck_reg = -1, w.blood = blood, w.pulse = 0.01, w.depth[RED] = 0.6; /* red pulses at 0.6 of infrared */
     for (int l = 0; l < 3; l++)
         for (int c = 0; c < 2; c++)
-            w.gain[0][l][0][c] = l == GREEN ? 400 : 900;
+            w.gain[0][l][0][c] = l == GREEN ? (c ? 1 : 10) : (c ? 40 : 400); /* nA per mA, as tools/ringcalc assumes for the input that counts */
+    w.noisy = true;
     w.cap[0] = w.cap[1] = w.cap[2] = 40;
     sim_power(0);
     m.id = 0x47, m.stuck_reg = -1, m.g = hand, m.fast = 0.012;
@@ -265,11 +291,18 @@ int main(int argc, char **argv) {
         need(q->centi_celsius == 3340, "temperature of 33.40");
         if (q->bpm_tenths != RECORD_NOTHING) rates++, need(fabs(q->bpm_tenths / 10.0 - rate) < 2.5, "heart rate");
         if (q->rmssd_tenths != RECORD_NOTHING) changes++, need(fabs(q->rmssd_tenths / 10.0 - truth) < 12, "change from beat to beat");
-        if (q->ratio_thousandths != RECORD_NOTHING) ratios++, need(abs(q->ratio_thousandths - 600) < 15, "ratio of 0.6");
+        if (q->ratio_thousandths != RECORD_NOTHING) ratios++, need(abs(q->ratio_thousandths - 600) < 25, "ratio of 0.6");
     }
     need(fabs(clockfit_hz(&motion_clock) / 25.3 - 1) < 1e-3, "the clock of the motion chip runs 1.2 % fast");
     printf("true: %.1f bpm, RMSSD %.1f ms over the whole time, red/infrared 0.600\n", rate, truth);
     printf("%u frames. Seconds with light: green %ld, infrared %ld, red and infrared %ld, dark %ld\n", seq, lit[DUTY_DAY], lit[DUTY_REST], lit[DUTY_OXYGEN], lit[DUTY_DARK]);
+    static const char *names[3] = {"green", "red", "infrared"};
+    static const double planned[3] = {14.8, 15.4, 18.6}; /* tools/ringcalc, for a red pulse of 0.6 % */
+    for (int l = 0; l < 3; l++) {
+        double ma = flash_ma[l] / (double)flashes[l];
+        printf("%s: pulse %.2f %%, %.1f mA on average\n", names[l], 100 * (double)pulse_size[l], ma);
+        need(ma > 0.75 * planned[l] && ma < 1.25 * planned[l], "the current that the battery calculation counts on");
+    }
     need(rates >= 6 && changes >= 4 && ratios >= 2, "enough values");
     need(light.gaps == 1 && light.resets == 1 && motion.gaps == 0 && !w.over && !w.wrong_frames && !m.wrong_frames && !k9.wrong_frames, "exactly one gap, from the planned loss of power");
     return 0;

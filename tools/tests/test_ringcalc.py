@@ -39,9 +39,21 @@ class Geometry(unittest.TestCase):
 
 class Energy(unittest.TestCase):
     def test_light_by_hand(self):
-        d = m.light("", 25, [10], m.EXPECTED)
-        led = 10e-3 * 119.4e-6 * 25 * 3.3 / 0.88 * 1e6
-        self.assertAlmostEqual(d.uw, led + 11 * 1.8 / 0.88, places=6)
+        d = m.light("", 25, 117, [10], m.EXPECTED)
+        led = 10e-3 * 129.8e-6 * 25 * 3.3 / 0.88 * 1e6
+        self.assertAlmostEqual(d.uw, led + 11 * (1 + 0.00745 * 108.5) * 1.8 / 0.88, places=6)
+
+    def test_light_for_a_clean_pulse(self):
+        # read from the datasheet curve, away from the points in the table
+        for flash, pulse, noise, na in ((29, .01, .03, 743), (59, .01, .03, 463), (117, .01, .03, 310), (29, .005, .03, 2160), (117, .02, .03, 148)):
+            self.assertAlmostEqual(m.need_na(flash, pulse, noise) / na, 1, delta=0.09)
+        self.assertEqual(m.need_na(29, .0001, .03), m.MOST_NA)
+        self.assertEqual((m.cheapest(.01, .03), m.cheapest(.005, .03), m.cheapest(.002, .03)), (29, 59, 117))
+
+    def test_a_weaker_pulse_costs_more(self):
+        c = m.CELLS[3]
+        days = [m.days(c, m.RICH, m.EXPECTED, m.Finger(ir=x, red=x / 2)) for x in (.003, .005, .01, .02)]
+        self.assertEqual(days, sorted(days))
 
     def test_days_and_allowed_current_agree(self):
         c = m.CELLS[3]
@@ -64,6 +76,17 @@ class SameEverywhere(unittest.TestCase):
             self.assertEqual((day_every / 60, day), (p.day_every_min, p.day_window_s), name)
             self.assertAlmostEqual(rest / rest_every, p.rest_part, msg=name)
             self.assertAlmostEqual(oxygen / oxygen_every, p.oxygen_part, msg=name)
+
+    def test_light_in_the_firmware(self):
+        text = (ROOT / "firmware/src/max86141.c").read_text()
+        numbers = lambda s: [float(x) for x in re.findall(r"\d+(?:\.\d+)?(?=f|,|})", s)]
+        self.assertEqual(numbers(re.search(r"curve_na\[\] = ({.*?});", text).group(1)), m.CURVE_NA)
+        table = re.search(r"curve_db\[3\]\[7\] = {(.*?)};", text, re.S).group(1)
+        self.assertEqual([numbers(row) for row in re.findall(r"{[^}]*}", table)], [m.CURVE_DB[f] for f in (29, 59, 117)])
+        self.assertEqual(numbers(re.search(r"on_us\[\] = ({.*?});", text).group(1)), list(m.ON_US.values()))
+        sim = (ROOT / "firmware/examples/sim_ring.c").read_text()
+        self.assertEqual(numbers(re.search(r"allowed_noise\[3\] = ({.*?});", sim).group(1)), [m.NOISE[k] for k in ("green", "red", "ir")])
+        self.assertEqual(numbers(re.search(r"pulse_size\[3\] = ({.*?});", sim).group(1)), [m.FINGER.green, m.FINGER.red, m.FINGER.ir])
 
     def test_document(self):
         out = io.StringIO()

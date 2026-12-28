@@ -4,12 +4,12 @@
 #include <stdlib.h>
 static float x[BEATS_SAMPLES + 1], at[BEATS_MAX];
 static heart_t h;
-/* noise: against a pulse of 1 */
+/* noise: root mean square, against a pulse of 1 */
 static int make(double hz, double seconds, double noise) {
     int n = (int)(hz * seconds);
     for (int i = 0; i < n; i++) {
         double t = i / hz;
-        x[i] = (float)(50000 * (1 - 0.01 * heart_blood(&h, t) - 0.01 * noise * heart_random() + 0.02 * sin(2 * M_PI * 0.2 * t)));
+        x[i] = (float)(50000 * (1 - 0.01 * heart_blood(&h, t) - 0.01 * noise * heart_gauss() + 0.02 * sin(2 * M_PI * 0.2 * t)));
     }
     return n;
 }
@@ -18,7 +18,7 @@ int main(void) {
     rnd_seed(4);
     /* known beats come back, at every sampling rate */
     printf("simulated: error of RMSSD in ms, typical (root mean square) and largest, 40 minutes each\n");
-    static const double rates[] = {25, 50, 100}, limit_clean[] = {0.6, 0.3, 0.3}, limit_noisy[] = {1.2, 0.8, 2};
+    static const double rates[] = {25, 50, 100}, limit_clean[] = {0.6, 0.3, 0.3}, limit_noisy[] = {1.6, 1.6, 3.6};
     for (int k = 0; k < 3; k++)
         for (int noisy = 0; noisy < 2; noisy++) {
             double worst = 0, squares = 0;
@@ -62,6 +62,29 @@ int main(void) {
     found = beats_find(x, n, 50, at, BEATS_MAX);
     CHECK(found == 66 || found == 67, "double wave: %d beats", found);
     for (int i = 0; i < found; i++) CHECK(fabs(fmod((double)at[i], 0.9) - 0.375) < 0.03, "double wave: beat %d at %.3f", i, fmod((double)at[i], 0.9));
+    /* size of the pulse: known, with noise and with slow breathing, at every sampling rate */
+    for (int k = 0; k < 3; k++)
+        for (int run = 0; run < 12; run++) {
+            double hz_ = rates[k], size = 0.003 * pow(10, run / 11.0), noise = run % 2 ? 0.05 : 0;
+            heart_make(&h, 0.7 + 0.03 * run, 0.03, 0.01);
+            int m = (int)(60 * hz_);
+            for (int i = 0; i < m; i++)
+                x[i] = (float)(20000 * (1 - size * heart_blood(&h, i / hz_) - size * noise * heart_gauss() + 0.01 * sin(2 * M_PI * 0.2 * i / hz_)));
+            int b = beats_find(x, m, (float)hz_, at, BEATS_MAX);
+            float share = beats_share(x, m, (float)hz_, at, b);
+            CHECK(fabs((double)share / size - 1) < 0.17, "%g Hz: pulse of %.2f %%, found %.2f", hz_, 100 * size, 100 * (double)share);
+        }
+    CHECK(beats_share(x, 3000, 50, at, 2) == 0 && beats_share(x, 3000, 50, at, 0) == 0 && beats_share(x, 3000, 50, at, -1) == 0, "no beats, no size");
+    { /* beats at both ends: nothing outside the window is read */
+        float *tight = malloc(100 * sizeof *tight), ends[5] = {0, 0.01f, 1, 1.9f, 1.97f};
+        for (int i = 0; i < 100; i++) tight[i] = 1000 - (float)(i % 50);
+        CHECK(fabsf(beats_share(tight, 100, 50, ends, 5) - 0.0115f) < 0.012f, "ends");
+        for (int i = 0; i < 100; i++) tight[i] = 0;
+        CHECK(beats_share(tight, 100, 50, ends, 5) == 0, "dark");
+        for (int i = 0; i < 100; i++) tight[i] = -1 - (float)(i % 50);
+        CHECK(beats_share(tight, 100, 50, ends, 5) == 0, "less than dark");
+        free(tight);
+    }
     /* light that changes once is not a heart */
     for (int i = 0; i < n; i++) x[i] = i < 1500 ? 50000 : 40000;
     CHECK(beats_find(x, n, 50, at, BEATS_MAX) == 0, "one step");

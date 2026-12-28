@@ -40,6 +40,20 @@ tmp119_init(&skin);
 
 Choose `max_ma` of the light plan for **your** LEDs. See [safety](safety.md).
 
+**How much light?** Ask for what a clean pulse needs, not for a full scale. Too much light empties the battery, too little drowns the pulse in the noise of the chip:
+
+```c
+float pulse = 0.01f;                                     /* a guess at first: a beat takes 1 % of the light */
+plan.flash = max86141_flash(pulse, 0.03f);               /* the cheapest flash. One length for all LEDs of a plan */
+plan.light_na[2] = max86141_need(plan.flash, pulse, 0.03f); /* infrared. Noise of 3 % of the pulse */
+plan.far[2] = true;                                      /* counts at the far photodiode, 60 degrees away */
+/* after each good minute at rest */
+pulse = beats_share(samples, n, 25, beats, found);
+max86141_aim(&light, MAX86141_LED3, max86141_need(plan.flash, pulse, 0.03f));
+```
+
+`sim_ring.c` does this for all three colours, with a lower and an upper limit for `pulse`.
+
 ## 3. Once a second
 
 ```c

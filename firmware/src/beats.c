@@ -89,3 +89,27 @@ bool beats_hrv(const float *at, int n, hrv_t *out) {
     out->rmssd_ms = 1000.0f * sqrtf(squares / (float)pairs);
     return true;
 }
+float beats_share(const float *light, int n, float hz, const float *at, int count) {
+    float share[BEATS_MAX];
+    int kept = 0, reach = (int)(0.25f * hz + 0.5f);
+    for (int k = 1; k + 1 < count && k < BEATS_MAX; k++) { /* brightest before the fall, darkest after it, noise smoothed a little */
+        int before = (int)(at[k - 1] * hz + 0.5f), middle = (int)(at[k] * hz + 0.5f), after = (int)(at[k + 1] * hz + 0.5f);
+        if (before < 0 || middle - reach < 1 || middle + reach > n - 2 || after > n - 1 || after <= before)
+            continue;
+        float drift = (light[after] - light[before]) / (float)(after - before); /* breathing: the same place on two waves */
+        float high = 0, low = INFINITY;
+        for (int i = middle - reach; i <= middle + reach; i++) {
+            float x = 0.25f * light[i - 1] + 0.5f * light[i] + 0.25f * light[i + 1] - drift * (float)(i - middle);
+            if (i <= middle && x > high)
+                high = x;
+            if (i >= middle && x < low)
+                low = x;
+        }
+        if (high > 0)
+            share[kept++] = high > low ? (high - low) / high : 0;
+    }
+    if (!kept)
+        return 0;
+    qsort(share, (size_t)kept, sizeof *share, by_size);
+    return share[kept / 2];
+}

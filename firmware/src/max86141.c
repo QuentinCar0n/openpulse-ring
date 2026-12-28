@@ -1,4 +1,5 @@
 #include "max86141.h"
+#include <math.h>
 #include <string.h>
 
 enum { STATUS1 = 0x00, INT_EN1 = 0x02, OVF = 0x06, COUNT = 0x07, FIFO = 0x08, FIFO_CFG1 = 0x09, FIFO_CFG2 = 0x0A, SYSTEM = 0x0D,
@@ -14,6 +15,39 @@ enum { SEQ_NO_LIGHT = 0xA };
         int e_ = (x);   \
         if (e_) return e_; \
     } while (0)
+
+/* Signal-to-noise ratio in dB of one flash (datasheet p.8, first chart), at these photodiode currents in nA */
+static const float curve_na[] = {30, 100, 300, 1000, 3000, 10000, 30000};
+static const float curve_db[3][7] = {{43.8f, 54.3f, 63.7f, 72.4f, 77.9f, 81.2f, 84.1f},  /* 29.4 us */
+                                     {47.7f, 57.9f, 67.1f, 75.8f, 81.3f, 84.5f, 87.2f},  /* 58.7 us */
+                                     {50.9f, 61.2f, 70.2f, 78.8f, 83.7f, 87.4f, 89.8f}}; /* 117.3 us */
+static bool flash_ok(max86141_flash_t f) { return f == MAX86141_29US || f == MAX86141_59US || f == MAX86141_117US; }
+int max86141_flash_us(max86141_flash_t f) { return f == MAX86141_29US ? 29 : f == MAX86141_59US ? 59 : 117; }
+float max86141_need(max86141_flash_t flash, float pulse, float noise) {
+    if (!flash_ok(flash) || !(pulse > 0 && pulse <= 1) || !(noise > 0 && noise <= 1))
+        return 0;
+    const float *db = curve_db[flash - 1];
+    float want = -20 * log10f(pulse * noise);
+    if (want <= db[0])
+        return curve_na[0];
+    for (int i = 0; i < 6; i++)
+        if (want <= db[i + 1]) {
+            float na = curve_na[i] * powf(curve_na[i + 1] / curve_na[i], (want - db[i]) / (db[i + 1] - db[i]));
+            return na < MAX86141_MOST_NA ? na : MAX86141_MOST_NA;
+        }
+    return MAX86141_MOST_NA;
+}
+max86141_flash_t max86141_flash(float pulse, float noise) {
+    static const float on_us[] = {41.9f, 71.2f, 129.8f}; /* 12 us to settle and 0.5 us are part of every flash */
+    max86141_flash_t best = MAX86141_117US;
+    float least = max86141_need(best, pulse, noise) * on_us[2];
+    for (max86141_flash_t f = MAX86141_59US; f >= MAX86141_29US; f--) {
+        float cost = max86141_need(f, pulse, noise) * on_us[f - 1];
+        if (cost < least)
+            least = cost, best = f;
+    }
+    return best;
+}
 
 float max86141_ma(uint8_t pa) { return pa * MA_FULL / 255.0f; }
 static uint8_t code(float ma) { return ma <= 0 ? 0 : ma >= MA_FULL ? 255 : (uint8_t)(ma * 255.0f / MA_FULL); } /* rounds down */
@@ -66,6 +100,7 @@ static int bias(uint16_t pf, uint8_t *v) { /* table 15 */
     *v = pf <= 65 ? 1 : pf <= 130 ? 5 : pf <= 260 ? 6 : 7;
     return pf > 520 ? MAX86141_BAD_PLAN : MAX86141_OK;
 }
+static bool light_ok(float na) { return na > 0 && na <= MAX86141_MOST_NA; }
 static int plan_ok(const max86141_t *d, const max86141_plan_t *p) {
     if (p->slots < 1 || p->slots > MAX86141_SLOTS)
         return MAX86141_BAD_PLAN;
@@ -73,6 +108,11 @@ static int plan_ok(const max86141_t *d, const max86141_plan_t *p) {
         return MAX86141_BAD_PLAN;
     for (int s = 0; s < p->slots; s++)
         if (p->slot[s].chip >= d->chips || p->slot[s].led > MAX86141_LED3)
+            return MAX86141_BAD_PLAN;
+    if (!flash_ok(p->flash))
+        return MAX86141_BAD_PLAN;
+    for (int s = 0; s < p->slots; s++)
+        if (p->slot[s].led != MAX86141_DARK && !light_ok(p->light_na[p->slot[s].led - 1]))
             return MAX86141_BAD_PLAN;
     for (int l = 0; l < 3; l++)
         if (!(p->max_ma[l] >= 0 && p->max_ma[l] <= MA_FULL && p->start_ma[l] >= 0 && p->start_ma[l] <= p->max_ma[l]))
@@ -98,7 +138,7 @@ static int setup(max86141_t *d, int i) {
     TRY(set(c, FIFO_CFG1, (uint8_t)(FIFO_ITEMS - mark)));
     TRY(set(c, FIFO_CFG2, 0x04)); /* stops when full, one interrupt each time */
     TRY(set(c, SYNC, sync));
-    TRY(set(c, CFG1, 0x2B)); /* 16 uA range on both inputs, 117.3 us */
+    TRY(set(c, CFG1, (uint8_t)(0x28 | p->flash))); /* 16 uA range on both inputs */
     TRY(set(c, CFG2, (uint8_t)(p->rate << 3)));
     TRY(set(c, CFG3, 0xC0)); /* 12 us for the LED to settle */
     TRY(set(c, PD_BIAS, (uint8_t)(b2 << 4 | b1)));
@@ -128,6 +168,7 @@ static int go(max86141_t *d) { /* from rest. The second chip first: it must be w
     d->settle_from = d->settle_to = 0;
     d->seen = 0;
     memset(d->peak, 0, sizeof d->peak);
+    memset(d->aimed, 0, sizeof d->aimed);
     return MAX86141_OK;
 }
 int max86141_stop(max86141_t *d) { /* tries every chip, also when one fails */
@@ -277,6 +318,10 @@ int max86141_take(max86141_t *d, max86141_round_t *r) {
         if (led != MAX86141_DARK && !r->settling) {
             uint32_t *pk = &d->peak[d->plan.slot[s].chip][led - 1];
             *pk = top > *pk ? top : *pk;
+            const uint32_t *own = r->light[s][d->plan.slot[s].chip];
+            uint32_t aim = !d->plan.far[led - 1] ? top : own[0] < own[1] ? own[0] : own[1];
+            pk = &d->aimed[d->plan.slot[s].chip][led - 1];
+            *pk = aim > *pk ? aim : *pk;
         }
     }
     a->tail++;
@@ -286,6 +331,25 @@ int max86141_take(max86141_t *d, max86141_round_t *r) {
     return MAX86141_OK;
 }
 
+int max86141_aim(max86141_t *d, max86141_led_t led, float light_na) {
+    if (led < MAX86141_LED1 || led > MAX86141_LED3 || !light_ok(light_na))
+        return MAX86141_BAD_PLAN;
+    d->plan.light_na[led - 1] = light_na;
+    return MAX86141_OK;
+}
+/* Factor for a current: 1 = leave it. full: brightest path, as a part of full scale. got: light where it counts, as a part of what is wanted */
+static float correct(float full, float got) {
+    if (full >= 0.98f)
+        return 0.5f; /* how bright it really is, nobody knows */
+    if (full > 0.75f)
+        return got * 0.55f > full ? 1 / got : 0.55f / full;
+    if (got >= 0.8f && got <= 1.25f)
+        return 1;
+    if (got < 1 && full >= 0.35f)
+        return 1; /* more would leave no room for movement */
+    float most = full > 0 ? 0.55f / full : 4, k = got > 0.25f ? 1 / got : 4; /* step by step: little light is a poor measure */
+    return k < most ? k : most;
+}
 int max86141_agc(max86141_t *d) {
     if (!d->running || d->changing || (float)d->seen < max86141_hz(d->plan.rate)) /* a second of light, so a beat is inside */
         return 0;
@@ -298,10 +362,13 @@ int max86141_agc(max86141_t *d) {
         for (int l = 0; l < 3; l++) {
             float full = (float)d->peak[i][l] / MAX86141_FULL;
             int now = d->pa[i][l], top = code(d->plan.max_ma[l]);
-            if (!used[i][l] || !top || (full >= 0.35f && full <= 0.75f))
+            if (!used[i][l] || !top)
                 continue;
-            float want = full >= 0.98f ? now * 0.5f : full < 0.02f ? now * 4.0f + 4 : now * 0.55f / full;
-            int to = want < 1 ? 1 : want > top ? top : (int)want;
+            float k = correct(full, (float)d->aimed[i][l] / MAX86141_FULL * MAX86141_FULL_NA / d->plan.light_na[l]);
+            if (k == 1)
+                continue;
+            float want = (float)now * k + (k >= 4 ? 1.5f : 0.5f); /* rounded. The extra step is the way up from 0 */
+            int to = want < 1 ? 1 : want > (float)top ? top : (int)want;
             if (to == now)
                 continue;
             d->next_pa[i][l] = (uint8_t)to;
@@ -309,6 +376,7 @@ int max86141_agc(max86141_t *d) {
         }
     d->seen = 0;
     memset(d->peak, 0, sizeof d->peak);
+    memset(d->aimed, 0, sizeof d->aimed);
     if (!any)
         return 0;
     /* Rounds already in the chip still have the old current. Those up to the last write may have either. */

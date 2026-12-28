@@ -13,7 +13,7 @@ int main(void) {
     }
     lis2dux12_sample_t s[32];
     for (int i = 0; i < 32; i++) s[i] = (lis2dux12_sample_t){(uint32_t)i, {(int16_t)(i - 16), -32768, 32767}};
-    max86141_plan_t p = {.rate = MAX86141_100HZ, .slots = 3, .slot = {{0, MAX86141_LED1}, {1, MAX86141_LED1}, {0, MAX86141_DARK}}};
+    max86141_plan_t p = {.rate = MAX86141_100HZ, .flash = MAX86141_59US, .slots = 3, .slot = {{0, MAX86141_LED1}, {1, MAX86141_LED1}, {0, MAX86141_DARK}}};
     /* write one of each */
     size_t n = 0, at[9];
     uint32_t q = 0;
@@ -46,6 +46,7 @@ int main(void) {
             CHECK((b[0] | b[1] << 8 | b[2] << 16) == (int)r[4].light[5][1][1] && f.payload[12] == 77, "light value");
             CHECK(f.payload[13 + 3 * 73] == 1 && f.payload[13 + 4 * 73] == 2, "marks");
         }
+        if (f.type == RECORD_PLAN) CHECK(f.len == 10 && f.payload[0] == 100 && f.payload[9] == 59, "plan with the length of its flashes");
         if (f.type == RECORD_MOTION) CHECK(f.payload[6] == 8 && f.payload[7] == 0xF0 && f.payload[8] == 0xFF && f.payload[10] == 0x80, "motion value");
         if (f.type == RECORD_TEMPERATURE) CHECK((int16_t)(f.payload[0] | f.payload[1] << 8) == -1234, "temperature");
         if (f.type == RECORD_MINUTES) {
@@ -55,6 +56,11 @@ int main(void) {
         }
     }
     CHECK(!record_next(file, n, &pos, &f) && pos == n, "end");
+    for (size_t cap = 30; cap < 34; cap++) { /* a plan of three slots takes 32 bytes */
+        uint8_t *tight = malloc(cap);
+        CHECK(record_plan(tight, cap, 0, 0, &p, 2) == (cap < 32 ? 0 : 32), "plan in %zu", cap);
+        free(tight);
+    }
     /* writers refuse what does not fit, and never write past the buffer: the checkers would stop the test */
     size_t need = record_light(copy, sizeof copy, 0, 0, r, 20, 6, 2);
     for (size_t cap = 0; cap < need; cap += 7) {

@@ -2,6 +2,7 @@
  * a misreading shared by both would not show. */
 #pragma once
 #include "max86141.h"
+#include "rnd.h"
 #include <math.h>
 #include <string.h>
 typedef struct {
@@ -20,6 +21,7 @@ typedef struct {
     double (*blood)(double t);      /* 0 to 1 */
     double pulse;                   /* share of the light that the blood takes away */
     double depth[3];                /* the same for one LED only, as a factor. 0 = 1 */
+    bool noisy;                     /* the noise of the chip, a fit to its published curve: within 13 % from 0.03 to 10 uA */
     double ambient;                 /* nA. Only an exposure without cancelling sees it */
     /* what was seen */
     double spi_s;                   /* time that one transfer takes: rounds go on meanwhile */
@@ -72,6 +74,12 @@ static double sim_led(const sim_chip_t *c, int s, int *led) { /* mA in this slot
     }
     return 0;
 }
+static double sim_noise(int flash, double na) { /* nA, root mean square */
+    static const double rest[] = {.32, .19, .125, .084}, more[] = {.25, .147, .103, .077};
+    double t = 0;
+    for (int i = 0; i < 12; i++) t += (double)rnd() / RND_MAX;
+    return (t - 6) * sqrt(rest[flash] * rest[flash] + more[flash] * more[flash] * pow(na / 1000, 1.6));
+}
 static void sim_round(void) {
     sim_chip_t *a = &w.c[0], *b = &w.c[1];
     bool two = sim_on(b) && (b->r[0x10] & 15) == 6 && ((a->r[0x10] & 15) == 7 || (a->r[0x10] & 15) == 8) && !w.miss_trigger;
@@ -96,6 +104,8 @@ static void sim_round(void) {
                 for (int k = 0; k < 2; k++)
                     if (l[k])
                         na += ma[k] * w.gain[k][l[k] - 1][i][ch] * shade[l[k] - 1];
+                na += w.noisy ? sim_noise(c->r[0x11] & 3, na) : 0;
+                na = na < 0 ? 0 : na;
                 double full = 4096 << (c->r[0x11] >> (ch ? 4 : 2) & 3);
                 double v = na / full * 524288;
                 sim_push(c, 1 + s + 6 * ch, v > 0x7FFFF ? 0x7FFFF : (uint32_t)v);

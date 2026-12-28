@@ -7,6 +7,12 @@ typedef struct {
     int n;
 } heart_t;
 static inline double heart_random(void) { return 2.0 * rnd() / RND_MAX - 1; }
+/* spread of 1, root mean square */
+static inline double heart_gauss(void) {
+    double t = 0;
+    for (int i = 0; i < 12; i++) t += (double)rnd() / RND_MAX;
+    return t - 6;
+}
 /* mean interval, change with breathing, change at random: seconds */
 static inline void heart_make(heart_t *h, double mean, double breath, double noise) {
     double t = 0.2;

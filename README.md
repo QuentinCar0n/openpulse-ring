@@ -48,19 +48,19 @@ Not yet, says our calculation. We publish the sum instead of a promise.
 
 | Band | Cell on sale | Rich plan, the default | Normal plan, minutes only |
 |---|---|---|---|
-| **6.09 x 2.28 mm** | 11.5 mAh | 10 days, 6 in the high case | 12 days, 7 in the high case |
-| 7.1 x 2.35 mm | 14 mAh | 13 days, 7 in the high case | 15 days, 8 in the high case |
-| 7.6 x 2.35 mm | 21 mAh | 20 days, 11 in the high case | 23 days, 13 in the high case |
-| 8.5 x 3.0 mm, first ring | 27 mAh | 26 days, 14 in the high case | 29 days, 17 in the high case |
+| **6.09 x 2.28 mm** | 11.5 mAh | 8 days, 4 in the high case | 9 days, 5 in the high case |
+| 7.1 x 2.35 mm | 14 mAh | 10 days, 5 in the high case | 12 days, 6 in the high case |
+| 7.6 x 2.35 mm | 21 mAh | 16 days, 9 in the high case | 18 days, 10 in the high case |
+| 8.5 x 3.0 mm, first ring | 27 mAh | 21 days, 11 in the high case | 23 days, 12 in the high case |
 
-The rich plan keeps the raw data: about 15 hours of pulse light and 2 hours of red with infrared a day, on two photodiodes. Packed without loss, that is about 6 MB a day.
+The rich plan keeps the raw data: about 15 hours of pulse light and 2 hours of red with infrared a day, on two photodiodes. Packed without loss, that is about 7 MB a day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/days-dark.svg">
-  <img alt="Calculated days on one charge. 6.09 mm: 6 to 10. 7.1 mm: 7 to 13. 7.6 mm: 11 to 20. 8.5 mm: 14 to 26. Goal: 12 to 15" src="docs/pictures/days-light.svg">
+  <img alt="Calculated days on one charge. 6.09 mm: 4 to 8. 7.1 mm: 5 to 10. 7.6 mm: 9 to 16. 8.5 mm: 11 to 21. Goal: 12 to 15" src="docs/pictures/days-light.svg">
 </picture>
 
-US size 10, calculated, not measured. Finished products of this size are closer to our high case. So there are two steps: a thicker **measuring ring** that shows the real currents, then the **thin ring**. Every input is in [battery](docs/battery.md), and you can change it.
+US size 10, calculated, not measured. A finished product of this size lasts 6 to 9 days. So there are two steps: a thicker **measuring ring** that shows the real currents, then the **thin ring**. Every input is in [battery](docs/battery.md), and you can change it.
 
 ## Try it without hardware
 
@@ -87,11 +87,11 @@ The simulated person moves, then rests. The light chip loses power once. The rin
 
 | Part | What it does |
 |---|---|
-| [`max86141`](firmware/include/max86141.h) | Light sensor chip: sets LED current, notices loss, reset and dead wires |
+| [`max86141`](firmware/include/max86141.h) | Light sensor chip: just enough light for a clean pulse, notices loss, reset and dead wires |
 | [`lis2dux12`](firmware/include/lis2dux12.h) | Motion sensor at 6.5 uA, through its buffer |
 | [`tmp119`](firmware/include/tmp119.h) | Skin temperature, asleep between measurements |
 | [`duty`](firmware/include/duty.h) | Decides each second which light is on. This is the battery life |
-| [`beats`](firmware/include/beats.h) | Time between beats and its variation (RMSSD) |
+| [`beats`](firmware/include/beats.h) | Time between beats, its variation (RMSSD), size of the pulse |
 | [`oxygen`](firmware/include/oxygen.h) | Raw ratio of red and infrared. **No percentage**, on purpose |
 | [`record`](firmware/include/record.h) | Recording that survives power cuts. Packs raw light and motion without loss. 250 days of minutes in 6 MB |
 | [`clockfit`](firmware/include/clockfit.h), [`pulse`](firmware/include/pulse.h) | One clock for all sensors. Simple heart rate with confidence |
@@ -109,8 +109,8 @@ No result below comes from a real sensor.
 |---|---|
 | Unit tests, with address and undefined-behaviour checkers | about 5 million checks |
 | Every single bus transfer of a driver fails once | Always reported |
-| Planted faults: the code is broken on purpose in 147 places | All noticed |
-| RMSSD of an artificial heart at 50 Hz, 3 % noise | 0.5 ms off (root mean square), 1.1 ms at most |
+| Planted faults: the code is broken on purpose in 177 places | All noticed |
+| RMSSD of an artificial heart at 50 Hz, 3 % noise | 1.2 ms off (root mean square), 2.2 ms at most |
 | Recording: every bit flipped, cut at every byte | Only the damaged frame is lost |
 
 ## Documentation

@@ -116,10 +116,12 @@ class Draw:
 
 @dataclass(frozen=True)
 class Assume:
-    green_ma: float = 10       # A: LED current. Decides the result, and only a bench test can tell
-    ir_ma: float = 5           # A
-    red_ma: float = 10         # A
-    afe: float = 1.0           # A: factor on the datasheet current of the light chip, which is given for shorter flashes
+    # nA in the photodiode for 1 mA in the LED: A. Decides the result, and only a finger can tell. Green counts at the photodiode 30 degrees
+    # away, red and infrared at the one 60 degrees away, which gets far less light but a cleaner pulse
+    green_na: float = 10
+    red_na: float = 40
+    ir_na: float = 40
+    afe: float = 1.0           # A: factor on the current of the light chip. A chart in the datasheet shows more than its table at 25 Hz
     buck: float = 0.88         # A, datasheet curves reach about 90 %
     led_supply: float = 0.88   # A, TPS63900 at 3.3 V
     cpu_busy: float = 0.001    # A: part of the time at full speed, day and night average
@@ -131,24 +133,61 @@ class Assume:
 
 
 EXPECTED = Assume()
-HIGH = Assume(green_ma=20, ir_ma=10, red_ma=20, afe=1.5, buck=0.85, led_supply=0.85, cpu_busy=0.002, radio_uw=16.0, store_uj=0.22, usable=0.75)
+HIGH = Assume(green_na=5, red_na=20, ir_na=20, afe=1.5, buck=0.85, led_supply=0.85, cpu_busy=0.002, radio_uw=16.0, store_uj=0.22, usable=0.75)
 
-FLASH_S = 119.4e-6  # D: 62 mA at 25 Hz takes 185 uA from the LED supply (MAX86141), so one flash lasts this long
-# D+C: a flash of 29.4 us needs 2.36 times the current of one of 117.3 us for the same share of noise (MAX86141, pulse of 1 %), and
-# lasts 33.9 us with 4 us of settling. short() gives the current of a long flash with the same energy
-def short(ma: float) -> float:
-    return ma * 2.36 * 33.9e-6 / FLASH_S
-
-
-LED_V = 3.3         # C: green needs up to 2.8 V, the driver 0.16 V, the chip asks for at least 3.1 V
-AFE_UA = {25: 11.0, 50: 23.0, 100: 46.0}  # D: MAX86141, one flash per round, low-power mode, LEDs at 0 mA
+# --- Light: how much does a clean pulse need? The same table and rule as max86141_need() in the firmware ---
+# D: signal-to-noise ratio in dB of one flash, read from the first chart on page 8 of the MAX86141 datasheet
+CURVE_NA = [30, 100, 300, 1000, 3000, 10000, 30000]
+CURVE_DB = {29: [43.8, 54.3, 63.7, 72.4, 77.9, 81.2, 84.1], 59: [47.7, 57.9, 67.1, 75.8, 81.3, 84.5, 87.2], 117: [50.9, 61.2, 70.2, 78.8, 83.7, 87.4, 89.8]}
+ON_US = {29: 41.9, 59: 71.2, 117: 129.8}  # D: the LED is on for the flash, 12 us to settle and 0.5 us
+MOST_NA, MOST_MA = 12000, 62
 
 
-def light(name: str, hz: int, flashes: List[float], a: Assume) -> Draw:
-    """One measuring mode while it runs. flashes: LED current of each flash of a round, in mA"""
-    led = sum(flashes) * 1e-3 * FLASH_S * hz * LED_V / a.led_supply * 1e6
-    afe = AFE_UA[hz] * len(flashes) * a.afe * 1.8 / a.buck
-    return Draw(name, led + afe, "D+A")
+def need_na(flash: int, pulse: float, noise: float) -> float:
+    """Photodiode current for which the noise of the chip is this part of a pulse that takes this part of the light"""
+    want, db = -20 * math.log10(pulse * noise), CURVE_DB[flash]
+    if want <= db[0]:
+        return CURVE_NA[0]
+    for i in range(6):
+        if want <= db[i + 1]:
+            return min(MOST_NA, CURVE_NA[i] * (CURVE_NA[i + 1] / CURVE_NA[i]) ** ((want - db[i]) / (db[i + 1] - db[i])))
+    return MOST_NA
+
+
+def cheapest(pulse: float, noise: float) -> int:
+    return min(ON_US, key=lambda f: need_na(f, pulse, noise) * ON_US[f])
+
+
+@dataclass(frozen=True)
+class Finger:
+    """Part of the light that one beat takes away: A. The firmware measures it and sets the light by it"""
+    green: float = 0.02
+    red: float = 0.005
+    ir: float = 0.01
+
+
+FINGER = Finger()
+NOISE = {"green": 0.03, "red": 0.06, "ir": 0.03}  # allowed noise, as a part of the pulse. See docs/battery.md
+GREEN_FLASH = 117  # short green flashes would need more current than the LED supply can push
+
+
+def led_ma(flash: int, pulse: float, noise: float, na_per_ma: float) -> float:
+    return min(MOST_MA, need_na(flash, pulse, noise) / na_per_ma)
+
+
+LED_V = 3.3         # A: green needs up to 2.8 V, more at high current, the driver 0.16 V, the chip asks for at least 3.1 V
+
+
+def afe_ua(hz: int, flash: int) -> float:
+    """Light chip on two inputs, one flash per round, low-power mode. D: 11 uA at 25 Hz for a flash of 14.8 us (LED on for 21.3 us).
+    C: longer flashes cost more, 1.76 times at 117 us, from the slopes in the fifth chart on page 8"""
+    return 11.0 * hz / 25 * (1 + 0.00745 * (ON_US[flash] - 21.3))
+
+
+def light(name: str, hz: int, flash: int, ma: List[float], a: Assume) -> Draw:
+    """One measuring mode while it runs. ma: LED current of each flash of a round. The chip has one flash length for all of them"""
+    led = sum(ma) * 1e-3 * ON_US[flash] * 1e-6 * hz * LED_V / a.led_supply * 1e6
+    return Draw(name, led + afe_ua(hz, flash) * len(ma) * a.afe * 1.8 / a.buck, "D+A")
 
 
 MOTION_UA = 6.5  # D: LIS2DUX12 at 50 Hz, used for 25 Hz too. The datasheet gives 3 uA only for 1.6 Hz
@@ -198,34 +237,38 @@ PROFILES = [RICH, NORMAL, SAVER]
 
 
 def raw_mb(p: Profile) -> float:
-    """MB of raw data a day, packed. Light at 25 rounds a second on two photodiodes. 8 bits a value at rest and 11 while moving:
-    firmware/tests/test_pack.c reaches 7.4 and 8.6 on artificial signals, frames included. Motion at 25 Hz, only while something moves: A, 30 % of
+    """MB of raw data a day, packed. Light at 25 rounds a second on two photodiodes. 10 bits a value at rest and 11 while moving:
+    firmware/tests/test_pack.c reaches 9.5 and 6.6 (green) to 10.9 (infrared) on artificial signals, frames included. Motion at 25 Hz, only while something moves: A, 30 % of
     the day, 12 bits per axis, where the test reaches 11.6"""
     if not p.raw:
         return 0.0
-    light = 25 * 2 * 3600 / 8 * (p.rest_h * (p.rest_part + p.oxygen_part) * 8 + (p.day_h + 2 * p.sport_min / 60) * 11)
+    light = 25 * 2 * 3600 / 8 * (p.rest_h * (p.rest_part + p.oxygen_part) * 10 + (p.day_h + 2 * p.sport_min / 60) * 11)
     return (light + 25 * 3 * 86400 * 0.30 * 12 / 8) / 1e6
 
 
-def modes(p: Profile, a: Assume) -> Dict[str, tuple]:
+def modes(p: Profile, a: Assume, f: Finger = FINGER) -> Dict[str, tuple]:
     """name: (draw while running, hours a day)"""
-    ir, oxygen = short(a.ir_ma), p.rest_h * p.oxygen_part
+    oxygen = p.rest_h * p.oxygen_part
+    rest = cheapest(f.ir, NOISE["ir"])
+    both = max(rest, cheapest(f.red, NOISE["red"]))
+    ir = lambda flash: led_ma(flash, f.ir, NOISE["ir"], a.ir_na)
+    green = lambda noise: led_ma(GREEN_FLASH, f.green, noise, a.green_na)
     return {
         "always on": (Draw("", sum(d.uw for d in base(a)), ""), 24.0),
-        "still: infrared": (light("", 25, [ir], a), p.rest_h * p.rest_part - oxygen),
-        "still: red and infrared": (light("", 25, [a.red_ma, ir], a), oxygen),
-        f"moving: green, {p.day_window_s:g} s every {p.day_every_min:g} min": (light("", 25, [a.green_ma], a), p.day_h),
-        "sport: two green flashes": (light("", 25, [2 * a.green_ma] * 2, a), p.sport_min / 60),
+        "still: infrared": (light("", 25, rest, [ir(rest)], a), p.rest_h * p.rest_part - oxygen),
+        "still: red and infrared": (light("", 25, both, [led_ma(both, f.red, NOISE["red"], a.red_na), ir(both)], a), oxygen),
+        f"moving: green, {p.day_window_s:g} s every {p.day_every_min:g} min": (light("", 25, GREEN_FLASH, [green(NOISE["green"])], a), p.day_h),
+        "sport: two green flashes": (light("", 25, GREEN_FLASH, [green(NOISE["green"] / 2)] * 2, a), p.sport_min / 60),
         "keeping raw data": (Draw("", raw_mb(p) * 1e6 * a.store_uj / 86400 / a.buck, "A"), 24.0),
     }
 
 
-def average_uw(p: Profile, a: Assume) -> float:
-    return sum(d.uw * h for d, h in modes(p, a).values()) / 24
+def average_uw(p: Profile, a: Assume, f: Finger = FINGER) -> float:
+    return sum(d.uw * h for d, h in modes(p, a, f).values()) / 24
 
 
-def days(c: Cell, p: Profile, a: Assume) -> float:
-    return c.mwh * a.usable * 1000 / average_uw(p, a) / 24
+def days(c: Cell, p: Profile, a: Assume, f: Finger = FINGER) -> float:
+    return c.mwh * a.usable * 1000 / average_uw(p, a, f) / 24
 
 
 def allowed_uw(c: Cell, d: float, a: Assume) -> float:

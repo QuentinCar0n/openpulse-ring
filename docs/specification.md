@@ -28,12 +28,12 @@ This takes two rings:
 | Purpose | Measure real currents and real signals on a finger | The final target |
 | Band | 8.5 x 3.0 mm | 6.09 x 2.28 mm |
 | Cell | Grepow GRP1607030, 27 mAh (size 6: GRP1606027, 21 mAh) | Grepow GRP140432, 11.5 mAh (smaller in sizes 6 and 7) |
-| Battery life, rich plan, calculated | 26 days, 14 in the high case | **10 days, 6 in the high case** |
-| Battery life, normal plan, calculated | 29 days, 17 in the high case | 12 days, 7 in the high case |
+| Battery life, rich plan, calculated | 21 days, 11 in the high case | **8 days, 4 in the high case** |
+| Battery life, normal plan, calculated | 23 days, 12 in the high case | 9 days, 5 in the high case |
 | Housing | Printed or machined, can be opened | Titanium outside, clear resin inside |
 | Can be built today? | Yes, if the supplier sells single cells | Not before ring A has given its numbers |
 
-**Ring B does not reach its battery target with the rich plan, which is the default.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. The rich plan needs 40 to 64 uA by calculation. The full sum is in [battery](battery.md).
+**Ring B does not reach its battery target with the rich plan, which is the default.** With the listed cell, 12 days allow 34 uA on average and 15 days allow 27 uA. The rich plan needs 49 to 82 uA by calculation. The full sum is in [battery](battery.md).
 
 ### What will not equal a finished product
 
@@ -153,7 +153,7 @@ Bore = 16.51 mm at US size 6, plus 0.8128 mm per size. The board takes 28 mm of 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/sizes-dark.svg">
-  <img alt="Calculated days of the thin ring: size 6 5 to 8, size 7 5 to 9, sizes 8 to 13 6 to 10" src="pictures/sizes-light.svg">
+  <img alt="Calculated days of the thin ring: size 6 4 to 7, size 7 4 to 8, sizes 8 to 13 4 to 8" src="pictures/sizes-light.svg">
 </picture>
 
 A cell made for size 10 could hold about 15 mAh. That is a straight line through four listed cells. Nobody sells it.
@@ -177,21 +177,21 @@ The model, all inputs and every table are in [battery](battery.md). In short, fo
 | Part | Day average, expected | High case |
 |---|---|---|
 | Always on: processor, charger, protection, motion, radio | 71 uW | 90 uW |
-| Hand still, infrared, 11.9 h | 30 uW | 56 uW |
-| Hand still, red and infrared, 2.1 h | 17 uW | 33 uW |
-| Half an hour of sport | 10 uW | 21 uW |
-| Keeping raw data | 9 uW | 19 uW |
-| Moving, green, 30 s every 5 min | 5 uW | 11 uW |
+| Hand still, infrared, 11.9 h | 50 uW | 97 uW |
+| Hand still, red and infrared, 2.1 h | 18 uW | 34 uW |
+| Half an hour of sport | 17 uW | 35 uW |
+| Keeping raw data | 10 uW | 21 uW |
+| Moving, green, 30 s every 5 min | 9 uW | 17 uW |
 
-**Check against the real world:** Oura publishes 6 to 9 days, and two teardowns report 10.2 and 10.5 mAh. That makes 49 to 73 uA. A finished product by experts is therefore closer to our high case than to our expected case.
+**Check against the real world:** Oura publishes 6 to 9 days, and two teardowns report 10.2 and 10.5 mAh. That makes 49 to 73 uA. Our expected case, 49 uA, is at the low end of that. Our high case, 82 uA, is above it.
 
 Three ways to 12 days in ring B, best first:
 
-1. **Less current while asleep.** Half of the total is always on. A protection chip at 1 uA instead of 4 adds almost a day.
-2. **Less LED current.** The model assumes 5 mA infrared and 10 mA green. Only a finger can tell what is enough.
-3. **A wider band.** At 7.6 x 2.35 mm a listed cell of 21 mAh gives 20 days, 11 in the high case. Width buys far more than thickness.
+1. **Less current while asleep.** 40 % of the total is always on. A protection chip at 1 uA instead of 4 adds half a day.
+2. **Less LED current.** The driver asks for just enough light to keep the noise of the chip at 3 % of the pulse. The model assumes that this takes 19 mA of infrared in flashes of 29 us at the photodiode 60 degrees away. If the photodiode at 30 degrees is good enough on a still hand, a tenth of the red and infrared light is enough: 11 days, 6 in the high case. Only a finger can tell.
+3. **A wider band.** At 7.6 x 2.35 mm a listed cell of 21 mAh gives 16 days, 9 in the high case. Width buys far more than thickness.
 
-Light runs at 25 Hz. In our simulation the beat-to-beat error grows from 0.5 to 0.7 ms against 50 Hz (root mean square, artificial pulse with 3 % noise). Real fingers must confirm it.
+Light runs at 25 Hz. In our simulation the beat-to-beat error is 1.3 ms, against 1.2 ms at 50 Hz (root mean square, artificial pulse with 3 % noise). Real fingers must confirm it.
 
 The numbers include keeping raw data and sending it on the charger. Sending it from the cell every day would cost about one day.
 
@@ -199,7 +199,7 @@ The numbers include keeping raw data and sending it on the charger. Sending it f
 
 One minute takes 16 bytes: heart rate, confidence, RMSSD, temperature, red-infrared ratio, movement, battery and flags. In frames of one hour, 250 days take 5.9 MB of the 32 MB. See the [recording format](record-format.md).
 
-The rest is for raw data: about 6 MB a day in the rich plan, so 4 to 5 days. Raw data leaves on the charger, and the oldest is overwritten first. The firmware packs it without loss. The driver for the memory chip is not written yet.
+The rest is for raw data: about 7 MB a day in the rich plan, so a little less than 4 days next to the minutes. Raw data leaves on the charger, and the oldest is overwritten first. The firmware packs it without loss. The driver for the memory chip is not written yet.
 
 ## 8. Antenna
 
@@ -303,7 +303,7 @@ Ring B adds titanium shells, resin moulds and one tool set **per size**.
 | 8. Titanium dummy | Antenna gate of section 8 |
 | 9. Ring B | Only if the measured current gives 7 days or more in the cell of the chosen size |
 
-If step 6 shows 60 uA or more, ring B becomes a choice: 5 to 6 days at 6.09 mm, or 12 days in a wider band.
+If step 6 shows 60 uA or more, ring B becomes a choice: less than 7 days at 6.09 mm, or 13 days in a band of 7.6 mm.
 
 ## 16. Risks
 
@@ -311,11 +311,11 @@ If step 6 shows 60 uA or more, ring B becomes a choice: 5 to 6 days at 6.09 mm, 
 |---|---|---|
 | The cell is not sold in small numbers | No ring A in this shape | Ask first, section 5 |
 | Patents | No manufacture or sale in some countries | Lawyer, step 4 |
-| Expected power is too optimistic | 6 days instead of 10 | Step 3 and 6 |
+| Expected power is too optimistic | 4 days instead of 8 | Step 3 and 6 |
 | Processor sleeps with more current than the datasheet says. Nordic lists a fault of this kind | Battery life | Apply the workaround, measure |
 | 0.3 mm pitch on a bent flexible board | Broken joints | Stiffener under each chip, bend only between them |
 | MAX86141 stock is low | No boards | Buy with the first order, or use the MAX86140 with one input |
-| The 256 Mbit memory cannot be bought | 1 to 3 days of raw data instead of 5 | Ask early, plan B in section 3 |
+| The 256 Mbit memory cannot be bought | 1 to 2 days of raw data instead of 4 | Ask early, plan B in section 3 |
 | Photodiodes 4.8 mm long on a curved surface | Air gap, weak signal | Try smaller diodes in step 3 |
 | Ring turns on the finger | Lost signal | Compare palm side and back in step 7 |
 
