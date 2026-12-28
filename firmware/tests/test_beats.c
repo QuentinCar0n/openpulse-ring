@@ -85,6 +85,11 @@ int main(void) {
         CHECK(beats_share(tight, 100, 50, ends, 5) == 0, "dark");
         for (int i = 0; i < 100; i++) tight[i] = -1 - (float)(i % 50);
         CHECK(beats_share(tight, 100, 50, ends, 5) == 0, "less than dark");
+        float *inside = malloc(3 * sizeof *inside); /* the last beat is far from the end of the light, so only the end of the list stops the search */
+        inside[0] = 0.3f, inside[1] = 0.9f, inside[2] = 1.4f;
+        for (int i = 0; i < 100; i++) tight[i] = 1000 - (float)(i % 50);
+        CHECK(beats_share(tight, 100, 50, inside, 3) > 0, "three beats");
+        free(inside);
         free(tight);
         free(ends);
     }
