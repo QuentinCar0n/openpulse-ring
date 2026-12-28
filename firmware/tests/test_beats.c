@@ -76,7 +76,9 @@ int main(void) {
         }
     CHECK(beats_share(x, 3000, 50, at, 2) == 0 && beats_share(x, 3000, 50, at, 0) == 0 && beats_share(x, 3000, 50, at, -1) == 0, "no beats, no size");
     { /* beats at both ends: nothing outside the window is read */
-        float *tight = malloc(100 * sizeof *tight), ends[5] = {0, 0.01f, 1, 1.9f, 1.97f};
+        static const float when[5] = {0, 0.01f, 1, 1.9f, 1.97f};
+        float *tight = malloc(100 * sizeof *tight), *ends = malloc(sizeof when); /* exact sizes: the checkers see every step too far */
+        for (int i = 0; i < 5; i++) ends[i] = when[i];
         for (int i = 0; i < 100; i++) tight[i] = 1000 - (float)(i % 50);
         CHECK(fabsf(beats_share(tight, 100, 50, ends, 5) - 0.0115f) < 0.012f, "ends");
         for (int i = 0; i < 100; i++) tight[i] = 0;
@@ -84,6 +86,7 @@ int main(void) {
         for (int i = 0; i < 100; i++) tight[i] = -1 - (float)(i % 50);
         CHECK(beats_share(tight, 100, 50, ends, 5) == 0, "less than dark");
         free(tight);
+        free(ends);
     }
     /* light that changes once is not a heart */
     for (int i = 0; i < n; i++) x[i] = i < 1500 ? 50000 : 40000;
